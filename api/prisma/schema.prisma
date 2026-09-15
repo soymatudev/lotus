@@ -8,328 +8,447 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
-model de_zona {
-  clave  Int    @id @default(autoincrement())
-  nombre String @db.VarChar(45)
+// ==========================================
+// 1. MÓDULO CORE, SEGURIDAD & TELEGRAM BOT
+// ==========================================
+
+model ma_empresa {
+  clave      Int          @id @default(autoincrement())
+  rfc        String?      @db.VarChar(15)
+  nombre     String       @db.VarChar(100)
+  nomcor     String?      @db.VarChar(40)
+  status     Boolean      @default(true)
+  sucursales ma_sucursal[]
+  de_permiso de_permiso[]
 }
 
-model ma_almac {
-  clave  String?  @unique(map: "uq_ma_almac_clave") @db.Char(3)
-  descri String?  @db.Char(30)
-  domici String?  @db.Char(70)
-  coloni String?  @db.Char(30)
-  ciudad String?  @db.Char(30)
-  munici String?  @db.Char(3)
-  estado String?  @db.Char(3)
-  pais   String?  @db.Char(3)
-  codpos String?  @db.Char(5)
-  telef1 String?  @db.Char(15)
-  telef2 String?  @db.Char(15)
-  id     Int      @id @default(autoincrement())
-  status Boolean? @default(true)
+model ma_sucursal {
+  clave            Int                   @id @default(autoincrement())
+  cve_empresa      Int
+  nombre           String                @db.VarChar(50)
+  direccion        String?               @db.VarChar(150)
+  telefono         String?               @db.VarChar(20)
+  es_local         Boolean               @default(true)
+  status           Boolean               @default(true)
+  empresa          ma_empresa            @relation(fields: [cve_empresa], references: [clave])
+  almacenes        ma_almacen[]
+  politica_precios de_polpr[]
+  turnos           ma_caja_turno[]
+  tickets          ma_ticket[]
+  ventas           ma_venta[]
+  movim_inventario ma_movim_inventario[]
 }
 
-model ma_almacsco {
-  id     Int     @id @default(autoincrement())
-  clave  String? @db.VarChar(6)
-  descri String? @db.VarChar(100)
-  ip     String? @db.VarChar(20)
-  dbname String? @db.VarChar(20)
-  usr    String? @db.VarChar(20)
-  pass   String? @db.VarChar(20)
-  status String? @db.VarChar(2)
+model ma_usuario {
+  clave            Int                   @id @default(autoincrement())
+  username         String                @unique @db.VarChar(30)
+  nombre_completo  String?               @db.VarChar(100)
+  hash_password    String
+  status           Boolean               @default(true)
+  permisos         de_permiso[]
+  almacenes_perm   ma_almus[]
+  turnos           ma_caja_turno[]
+  tickets          ma_ticket[]
+  ventas           ma_venta[]
+  movim_inventario ma_movim_inventario[]
+  viajes           tr_viajes[]
+}
+
+model ma_modulo {
+  clave    Int          @id @default(autoincrement())
+  descri   String       @db.VarChar(50)
+  ruta     String?      @db.VarChar(70)
+  menu     String?      @db.VarChar(70)
+  permisos de_permiso[]
+}
+
+model de_permiso {
+  clave          Int        @id @default(autoincrement())
+  cve_usuario    Int
+  cve_modulo     Int
+  cve_empresa    Int?
+  puede_leer     Boolean    @default(true)
+  puede_escribir Boolean    @default(false)
+  puede_eliminar Boolean    @default(false)
+  usuario        ma_usuario @relation(fields: [cve_usuario], references: [clave], onDelete: Cascade)
+  modulo         ma_modulo  @relation(fields: [cve_modulo], references: [clave], onDelete: Cascade)
+  empresa        ma_empresa? @relation(fields: [cve_empresa], references: [clave], onDelete: Cascade)
+
+  @@unique([cve_usuario, cve_modulo, cve_empresa])
 }
 
 model ma_almus {
-  cve_usu Int?
-  cve_alm String? @db.Char(3)
-  cns_sn  String? @db.Char(1)
-  alt_sn  String? @db.Char(1)
-  baj_sn  String? @db.Char(1)
-  cam_sn  String? @db.Char(1)
-  id      Int     @id @default(autoincrement())
+  id      Int        @id @default(autoincrement())
+  cve_usu Int
+  cve_alm String     @db.VarChar(10)
+  cns_sn  String?    @default("S") @db.Char(1)
+  alt_sn  String?    @default("S") @db.Char(1)
+  baj_sn  String?    @default("N") @db.Char(1)
+  cam_sn  String?    @default("S") @db.Char(1)
+  usuario ma_usuario @relation(fields: [cve_usu], references: [clave], onDelete: Cascade)
 }
 
-model ma_backups {
-  id       Int       @id @default(autoincrement())
-  cve_host String?   @db.VarChar(10)
-  date     DateTime? @db.Date
-  time     String?   @db.VarChar(10)
-  size     String?   @db.VarChar(10)
-  path     String?   @db.VarChar(75)
-  type     String?   @db.Char(1)
-  status   String?   @db.Char(1)
-  class    String?   @db.VarChar(10)
-  f_movto  DateTime? @db.Timestamp(6)
-}
-
-model ma_chatids {
+model ma_telegramids {
   clave  BigInt  @id
   bot    String? @db.Char(1)
   nombre String? @db.VarChar(50)
   tipo   String? @db.VarChar(45)
 }
 
-model ma_clasif {
-  clave    Int        @id @default(autoincrement())
-  descri   String?    @db.Char(30)
-  type     String?    @db.Char(3)
-  ma_eqsis ma_eqsis[]
+// ==========================================
+// 2. INSUMOS, PRODUCTOS, RECETAS & PRECIOS
+// ==========================================
+
+model ma_unidad_medida {
+  clave     String        @id @db.VarChar(10)
+  nombre    String        @db.VarChar(30)
+  clave_sat String?       @db.VarChar(10)
+  insumos   ma_insumo[]
+  productos ma_producto[]
 }
 
-model ma_depar {
-  clave     Int         @id @default(autoincrement())
-  descri    String?     @db.Char(30)
-  ma_emple  ma_emple[]
-  ma_eqasis ma_eqasis[]
+model ma_categoria {
+  clave     Int           @id @default(autoincrement())
+  nombre    String        @db.VarChar(50)
+  tipo      String        @default("PRODUCTO") @db.VarChar(20)
+  insumos   ma_insumo[]
+  productos ma_producto[]
 }
 
-model ma_emple {
-  id        Int         @id @default(autoincrement())
-  clave     String?     @db.Char(5)
-  descri    String?     @db.Char(40)
-  cve_zon   String?     @db.Char(3)
-  status    Boolean?    @default(true)
-  cve_depar Int?
-  ma_depar  ma_depar?   @relation(fields: [cve_depar], references: [clave], onUpdate: NoAction, map: "fk_emple_depar")
-  ma_eqasis ma_eqasis[]
-
-  // NUEVA RELACIÓN: Conexión con Raven Travel
-  viajes    tr_viajes[]
+model ma_insumo {
+  clave           Int                   @id @default(autoincrement())
+  codigo_barras   String?               @unique @db.VarChar(50)
+  nombre          String                @db.VarChar(100)
+  cve_categoria   Int?
+  cve_unidad      String                @db.VarChar(10)
+  costo_unitario  Decimal               @default(0) @db.Decimal(12, 4)
+  stock_actual    Decimal               @default(0) @db.Decimal(12, 4)
+  stock_minimo    Decimal               @default(0) @db.Decimal(12, 4)
+  status          Boolean               @default(true)
+  categoria       ma_categoria?         @relation(fields: [cve_categoria], references: [clave])
+  unidad          ma_unidad_medida      @relation(fields: [cve_unidad], references: [clave])
+  partidas_receta de_receta[]
+  movimientos     de_movim_inventario[]
 }
 
-model ma_empre {
-  clave  String?  @db.Char(2)
-  nombre String?  @db.Char(60)
-  nomcor String?  @db.Char(40)
-  base   String?  @db.Char(30)
-  id     Int      @id @default(autoincrement())
-  status Boolean? @default(true)
+model ma_producto {
+  clave            Int                   @id @default(autoincrement())
+  codigo           String?               @unique @db.VarChar(50)
+  nombre           String                @db.VarChar(100)
+  descripcion      String?               @db.Text
+  cve_categoria    Int
+  cve_unidad       String?               @db.VarChar(10)
+  precio_base      Decimal               @default(0) @db.Decimal(12, 2)
+  precio_venta     Decimal               @default(0) @db.Decimal(12, 2)
+  aplica_receta    Boolean               @default(true)
+  stock_directo    Decimal               @default(0) @db.Decimal(12, 2)
+  clave_sat        String?               @db.VarChar(20)
+  unidad_sat       String?               @db.VarChar(10)
+  imagen_url       String?               @db.Text
+  status           Boolean               @default(true)
+  categoria        ma_categoria          @relation(fields: [cve_categoria], references: [clave])
+  unidad           ma_unidad_medida?     @relation(fields: [cve_unidad], references: [clave])
+  receta           de_receta[]
+  politica_precios de_polpr[]
+  partidas_ticket  de_ticket[]
+  partidas_venta   de_venta[]
+  movimientos      de_movim_inventario[]
 }
 
-model ma_eqasis {
-  clave     Int       @id @default(autoincrement())
-  cve_alm   String?   @db.Char(3)
-  cve_eqsis Int?
-  cve_emple Int?
-  cve_depar Int?
-  f_movto   DateTime? @db.Date
-  ma_depar  ma_depar? @relation(fields: [cve_depar], references: [clave], onDelete: NoAction, onUpdate: NoAction, map: "fk_eqasis_depar")
-  ma_emple  ma_emple? @relation(fields: [cve_emple], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "fk_eqasis_emple")
-  ma_eqsis  ma_eqsis? @relation(fields: [cve_eqsis], references: [clave], onDelete: NoAction, onUpdate: NoAction, map: "fk_eqasis_eqsis")
+model de_receta {
+  clave           Int         @id @default(autoincrement())
+  cve_producto    Int
+  cve_insumo      Int
+  cantidad_insumo Decimal     @db.Decimal(12, 4)
+  producto        ma_producto @relation(fields: [cve_producto], references: [clave], onDelete: Cascade)
+  insumo          ma_insumo   @relation(fields: [cve_insumo], references: [clave], onDelete: Cascade)
+
+  @@unique([cve_producto, cve_insumo])
 }
 
-model ma_eqsis {
-  clave      Int         @id @default(autoincrement())
-  serie      String?     @db.VarChar(50)
-  cod_inv    String?     @unique(map: "un_codinv") @db.VarChar(50)
-  cve_marca  Int?
-  cve_clasif Int?
-  modelo     String?     @db.Char(35)
-  f_regis    DateTime?   @db.Date
-  status     String?     @db.Char(1)
-  ma_eqasis  ma_eqasis[]
-  ma_clasif  ma_clasif?  @relation(fields: [cve_clasif], references: [clave], onDelete: NoAction, onUpdate: NoAction, map: "fk_eqsis_clasif")
-  ma_marca   ma_marca?   @relation(fields: [cve_marca], references: [clave], onDelete: NoAction, onUpdate: NoAction, map: "fk_eqsis_marca")
+model de_polpr {
+  clave                      Int         @id @default(autoincrement())
+  cve_producto               Int
+  cve_sucursal               Int
+  margen_ganancia_porcentual Decimal     @db.Decimal(6, 2)
+  producto                   ma_producto @relation(fields: [cve_producto], references: [clave], onDelete: Cascade)
+  sucursal                   ma_sucursal @relation(fields: [cve_sucursal], references: [clave], onDelete: Cascade)
+
+  @@unique([cve_producto, cve_sucursal])
 }
 
-model ma_equipo {
-  clave       Int        @id @default(autoincrement())
-  nombre      String?    @db.VarChar(20)
-  serie       String?    @unique @db.Char(6)
-  modelo      String?    @db.VarChar(6)
-  cve_unidad  String?    @db.Char(3)
-  cve_zona    Int?
-  zona        String?    @db.VarChar(5)
-  alias       String?    @db.VarChar(20)
-  ancho       Decimal?   @db.Decimal(4, 2)
-  largo       Decimal?   @db.Decimal(4, 2)
-  alto        Decimal?   @db.Decimal(4, 2)
-  densidad    Decimal?   @db.Decimal(4, 2)
-  materia     String?    @db.VarChar(45)
-  adc_1       Decimal?   @db.Decimal(12, 2)
-  adc_2       String?    @db.Char(5)
-  adc_3       Decimal?   @db.Decimal(12, 2)
-  adc_4       String?    @db.Char(5)
-  socket_port String?    @db.Char(4)
-  ma_unidad   ma_unidad? @relation(fields: [cve_unidad], references: [clave], onDelete: NoAction, onUpdate: NoAction, map: "fk_ma_equipo_cve_unidad")
+// ==========================================
+// 3. ALMACENES Y MOVIMIENTOS DE INVENTARIO
+// ==========================================
+
+model ma_almacen {
+  clave       Int                   @id @default(autoincrement())
+  cve_sucursal Int
+  codigo      String?               @db.VarChar(10)
+  nombre      String                @db.VarChar(50)
+  tipo        String                @default("GENERAL") @db.VarChar(20)
+  status      Boolean               @default(true)
+  sucursal    ma_sucursal           @relation(fields: [cve_sucursal], references: [clave])
+  movimientos ma_movim_inventario[]
 }
 
-model ma_host {
-  clave  String  @id @db.VarChar(10)
-  descri String? @db.VarChar(45)
+model ma_movim_inventario {
+  clave           Int                   @id @default(autoincrement())
+  cve_sucursal    Int
+  cve_almacen     Int
+  cve_usuario     Int
+  tipo_movimiento String                @db.VarChar(30)
+  fecha_hora      DateTime              @default(now())
+  observaciones   String?               @db.Text
+  sucursal        ma_sucursal           @relation(fields: [cve_sucursal], references: [clave])
+  almacen         ma_almacen            @relation(fields: [cve_almacen], references: [clave])
+  usuario         ma_usuario            @relation(fields: [cve_usuario], references: [clave])
+  detalles        de_movim_inventario[]
 }
 
-model ma_marca {
-  clave    Int        @id @default(autoincrement())
-  descri   String?    @db.Char(20)
-  type     String?    @db.Char(3)
-  ma_eqsis ma_eqsis[]
+model de_movim_inventario {
+  clave          Int                 @id @default(autoincrement())
+  cve_movimiento Int
+  cve_insumo     Int?
+  cve_producto   Int?
+  cantidad       Decimal             @db.Decimal(12, 4)
+  costo_unitario Decimal             @default(0) @db.Decimal(12, 4)
+  movimiento     ma_movim_inventario @relation(fields: [cve_movimiento], references: [clave], onDelete: Cascade)
+  insumo         ma_insumo?          @relation(fields: [cve_insumo], references: [clave])
+  producto       ma_producto?        @relation(fields: [cve_producto], references: [clave])
 }
 
-model ma_regzoro {
-  clave      Int       @id @default(autoincrement())
-  cve_equipo BigInt?
-  fecha_hora DateTime? @db.Timestamp(2)
-  dato_1     String?   @default("0") @db.VarChar(10)
-  dato_2     String?   @default("0") @db.VarChar(10)
-  dato_3     String?   @default("0") @db.VarChar(10)
+// ==========================================
+// 4. TURNOS Y CONTROL DE CAJA
+// ==========================================
+
+model ma_caja_turno {
+  clave                 Int                  @id @default(autoincrement())
+  cve_sucursal          Int
+  cve_usuario           Int
+  fecha_apertura        DateTime             @default(now())
+  fecha_cierre          DateTime?
+  fondo_inicial         Decimal              @db.Decimal(12, 2)
+  total_efectivo_ventas Decimal              @default(0) @db.Decimal(12, 2)
+  total_tarjeta_ventas  Decimal              @default(0) @db.Decimal(12, 2)
+  total_transfer_ventas Decimal              @default(0) @db.Decimal(12, 2)
+  total_retiros         Decimal              @default(0) @db.Decimal(12, 2)
+  total_efectivo_cierre Decimal?             @db.Decimal(12, 2)
+  diferencia_cierre     Decimal?             @db.Decimal(12, 2)
+  estatus               String               @default("ABIERTO") @db.VarChar(15)
+  sucursal              ma_sucursal          @relation(fields: [cve_sucursal], references: [clave])
+  usuario               ma_usuario           @relation(fields: [cve_usuario], references: [clave])
+  movimientos_caja      de_caja_movimiento[]
+  tickets               ma_ticket[]
+  ventas                ma_venta[]
 }
 
-model ma_sesus {
-  cve_usu String? @db.Char(11)
-  cve_ses Int?
-  cns_sn  String? @db.Char(3)
-  alt_sn  String? @db.Char(3)
-  baj_sn  String? @db.Char(3)
-  cam_sn  String? @db.Char(3)
-  id      Int     @id @default(autoincrement())
+model de_caja_movimiento {
+  clave      Int           @id @default(autoincrement())
+  cve_turno  Int
+  tipo       String        @db.VarChar(15)
+  monto      Decimal       @db.Decimal(12, 2)
+  concepto   String        @db.VarChar(150)
+  fecha_hora DateTime      @default(now())
+  turno      ma_caja_turno @relation(fields: [cve_turno], references: [clave], onDelete: Cascade)
 }
 
-model ma_unidad {
-  clave     String      @id @db.Char(3)
-  descri    String?     @db.VarChar(25)
-  ma_equipo ma_equipo[]
+// ==========================================
+// 5. POS (TICKETS) & VENTAS CONCRETADAS
+// ==========================================
+
+model ma_ticket {
+  clave          Int           @id @default(autoincrement())
+  folio_ticket   String        @unique @db.VarChar(30)
+  uuid_local     String        @unique @db.VarChar(36)
+  cve_sucursal   Int
+  cve_turno      Int
+  cve_usuario    Int
+  fecha_hora     DateTime      @default(now())
+  subtotal       Decimal       @default(0) @db.Decimal(12, 2)
+  descuento      Decimal       @default(0) @db.Decimal(12, 2)
+  impuesto       Decimal       @default(0) @db.Decimal(12, 2)
+  total          Decimal       @default(0) @db.Decimal(12, 2)
+  estatus_ticket String        @default("ABIERTO") @db.VarChar(15)
+  sucursal       ma_sucursal   @relation(fields: [cve_sucursal], references: [clave])
+  turno          ma_caja_turno @relation(fields: [cve_turno], references: [clave])
+  usuario        ma_usuario    @relation(fields: [cve_usuario], references: [clave])
+  partidas       de_ticket[]
+  ventas         ma_venta[]
 }
 
-model ma_ventasco {
-  id        Int       @id @default(autoincrement())
-  tip_vta   String?   @db.VarChar(6)
-  cve_alm   String?   @db.VarChar(6)
-  vta_sco   Decimal?  @db.Decimal(30, 15)
-  vta_pcz   Decimal?  @db.Decimal(30, 15)
-  vta_dif   Decimal?  @db.Decimal(30, 15)
-  f_venta   DateTime? @db.Date
-  cve_vnd   String?   @db.VarChar(6)
-  devo_cred Decimal?  @db.Decimal(30, 15)
-  devo_cont Decimal?  @db.Decimal(30, 15)
-  devo      Decimal?  @db.Decimal(30, 15)
-  vta_cred  Decimal?  @db.Decimal(30, 15)
-  vta_cont  Decimal?  @db.Decimal(30, 15)
-  venta     Decimal?  @db.Decimal(30, 15)
-  comis     Decimal?  @db.Decimal(30, 15)
-  tot_vta   Decimal?  @db.Decimal(30, 15)
-  all_vta   Decimal?  @db.Decimal(30, 15)
-  status    String?   @db.VarChar(2)
-  adl1      String?   @db.VarChar(20)
-  adl2      String?   @db.VarChar(20)
+model de_ticket {
+  clave           Int         @id @default(autoincrement())
+  cve_ticket      Int
+  cve_producto    Int
+  cantidad        Decimal     @db.Decimal(10, 2)
+  precio_unitario Decimal     @db.Decimal(12, 2)
+  subtotal        Decimal     @db.Decimal(12, 2)
+  impuesto        Decimal     @default(0) @db.Decimal(12, 2)
+  total           Decimal     @db.Decimal(12, 2)
+  notas           String?     @db.VarChar(150)
+  ticket          ma_ticket   @relation(fields: [cve_ticket], references: [clave], onDelete: Cascade)
+  producto        ma_producto @relation(fields: [cve_producto], references: [clave])
 }
 
-model ma_empresa {
-  clave           String            @id @db.Char(10)
-  nombre          String?           @db.VarChar(20)
-  status          Boolean?          @default(true)
-  usuario_permiso usuario_permiso[]
+model ma_venta {
+  clave            Int           @id @default(autoincrement())
+  folio_venta      String        @unique @db.VarChar(50)
+  cve_ticket       Int?
+  cve_sucursal     Int
+  cve_turno        Int
+  cve_usuario      Int
+  cve_cliente      Int?
+  fecha_hora       DateTime      @default(now())
+  subtotal         Decimal       @db.Decimal(12, 2)
+  descuento        Decimal       @default(0) @db.Decimal(12, 2)
+  impuesto         Decimal       @default(0) @db.Decimal(12, 2)
+  total            Decimal       @db.Decimal(12, 2)
+  metodo_pago      String        @db.VarChar(20)
+  forma_pago_sat   String        @default("01") @db.VarChar(5)
+  metodo_pago_sat  String        @default("PUE") @db.VarChar(5)
+  monto_pagado     Decimal       @db.Decimal(12, 2)
+  cambio_entregado Decimal       @default(0) @db.Decimal(12, 2)
+  referencia_pago  String?       @db.VarChar(100)
+  estatus_venta    String        @default("PAGADO") @db.VarChar(15)
+  estatus_factura  String        @default("PENDIENTE") @db.VarChar(25)
+  estatus_sync     String        @default("PENDIENTE") @db.VarChar(15)
+  cve_factura      Int?
+  ticket           ma_ticket?    @relation(fields: [cve_ticket], references: [clave])
+  sucursal         ma_sucursal   @relation(fields: [cve_sucursal], references: [clave])
+  turno            ma_caja_turno @relation(fields: [cve_turno], references: [clave])
+  usuario          ma_usuario    @relation(fields: [cve_usuario], references: [clave])
+  cliente          ma_cliente?   @relation(fields: [cve_cliente], references: [clave])
+  factura          ma_factura?   @relation(fields: [cve_factura], references: [clave])
+  partidas         de_venta[]
 }
 
-model ma_modulo {
-  clave   Int       @id @default(autoincrement())
-  descri  String?   @db.VarChar(30)
-  ruta    String?   @db.VarChar(70)
-  menu    String?   @db.VarChar(70)
-  permiso permiso[]
+model de_venta {
+  clave           Int         @id @default(autoincrement())
+  cve_venta       Int
+  cve_producto    Int
+  cantidad        Decimal     @db.Decimal(10, 2)
+  precio_unitario Decimal     @db.Decimal(12, 2)
+  subtotal        Decimal     @db.Decimal(12, 2)
+  impuesto        Decimal     @default(0) @db.Decimal(12, 2)
+  total           Decimal     @db.Decimal(12, 2)
+  notas           String?     @db.VarChar(150)
+  venta           ma_venta    @relation(fields: [cve_venta], references: [clave], onDelete: Cascade)
+  producto        ma_producto @relation(fields: [cve_producto], references: [clave])
 }
 
-model permiso {
-  clave           Int               @id @default(autoincrement())
-  cve_modulo      Int?
-  descri          String?           @db.VarChar(15)
-  ma_modulo       ma_modulo?        @relation(fields: [cve_modulo], references: [clave], onDelete: Restrict, onUpdate: NoAction, map: "fk_permiso_modulo")
-  usuario_permiso usuario_permiso[]
+// ==========================================
+// 6. FACTURACIÓN FISCAL CFDI 4.0
+// ==========================================
+
+model ma_cliente {
+  clave           Int          @id @default(autoincrement())
+  rfc             String       @unique @db.VarChar(15)
+  razon_social    String       @db.VarChar(150)
+  regimen_fiscal  String       @db.VarChar(10)
+  codigo_postal   String       @db.VarChar(10)
+  email           String?      @db.VarChar(100)
+  uso_cfdi_predet String?      @default("G03") @db.VarChar(10)
+  ventas          ma_venta[]
+  facturas        ma_factura[]
 }
 
-model usuario {
-  clave           Int               @id @default(autoincrement())
-  descri          String?           @db.VarChar(30)
-  username        String?           @unique @db.VarChar(10)
-  hash_password   String?
-  usuario_permiso usuario_permiso[]
+model ma_factura {
+  clave                 Int          @id @default(autoincrement())
+  uuid_sat              String?      @unique @db.VarChar(36)
+  serie                 String?      @db.VarChar(10)
+  folio_interno         String?      @db.VarChar(30)
+  tipo_comprobante      String       @default("I") @db.VarChar(5)
+  tipo_factura          String       @default("INDIVIDUAL") @db.VarChar(20)
+  cve_cliente           Int?
+  rfc_receptor          String       @db.VarChar(15)
+  razon_social_receptor String       @db.VarChar(150)
+  regimen_fiscal_recept String       @db.VarChar(10)
+  codigo_postal_recept  String       @db.VarChar(10)
+  uso_cfdi              String       @default("G03") @db.VarChar(10)
+  subtotal              Decimal      @db.Decimal(12, 2)
+  impuesto              Decimal      @default(0) @db.Decimal(12, 2)
+  total                 Decimal      @db.Decimal(12, 2)
+  xml_url               String?      @db.Text
+  pdf_url               String?      @db.Text
+  estatus_sat           String       @default("TIMBRADO") @db.VarChar(15)
+  fecha_timbrado        DateTime?    @default(now())
+  cliente               ma_cliente?  @relation(fields: [cve_cliente], references: [clave])
+  ventas                ma_venta[]
+  partidas              de_factura[]
 }
 
-model usuario_permiso {
-  clave       Int         @id @default(autoincrement())
-  cve_usuario Int?
-  cve_permiso Int?
-  cve_empresa String?     @db.Char(10)
-  ma_empresa  ma_empresa? @relation(fields: [cve_empresa], references: [clave], onDelete: Restrict, onUpdate: NoAction, map: "fk_usuper_empresa")
-  permiso     permiso?    @relation(fields: [cve_permiso], references: [clave], onDelete: Restrict, onUpdate: NoAction, map: "fk_usuper_permiso")
-  usuario     usuario?    @relation(fields: [cve_usuario], references: [clave], onDelete: Cascade, onUpdate: NoAction, map: "fk_usuper_usuario")
-
-  @@unique([cve_usuario, cve_permiso, cve_empresa])
+model de_factura {
+  clave           Int        @id @default(autoincrement())
+  cve_factura     Int
+  clave_sat_prod  String     @db.VarChar(20)
+  clave_sat_unid  String     @db.VarChar(10)
+  descripcion     String     @db.VarChar(255)
+  cantidad        Decimal    @db.Decimal(10, 2)
+  precio_unitario Decimal    @db.Decimal(12, 2)
+  subtotal        Decimal    @db.Decimal(12, 2)
+  impuesto        Decimal    @default(0) @db.Decimal(12, 2)
+  total           Decimal    @db.Decimal(12, 2)
+  factura         ma_factura @relation(fields: [cve_factura], references: [clave], onDelete: Cascade)
 }
 
-model ma_folio {
-  cve_clasif   Int  @id
-  ultimo_folio Int? @default(0)
-}
+// ==========================================
+// 7. VIÁTICOS / COMPRAS EN CAMPO (FASE 2)
+// ==========================================
 
 model ma_catvj {
-  clave      Int      @id @default(autoincrement())
-  nombre  String   @unique @db.VarChar(50)
-  icono   String   @db.VarChar(50) // Ej: "food", "car", "airplane"
-  color   String   @db.VarChar(7)  // Ej: "#10B981"
-  
-  // Relaciones
+  clave   Int                 @id @default(autoincrement())
+  nombre  String              @unique @db.VarChar(50)
+  icono   String              @db.VarChar(50)
+  color   String              @db.VarChar(7)
   paradas tr_paradas_gastos[]
 }
 
-// 3. Tabla de Viajes
 model tr_viajes {
-  clave           Int       @id @default(autoincrement())
-  uuid_movil      String    @unique @db.VarChar(36)
-  cve_emple  Int
-  titulo       String    @db.VarChar(100)
-  fecha_inicio DateTime  @db.Date
-  presupuesto  Decimal   @db.Decimal(12, 2)
-  status_viaje String    @default("Abierto") // Abierto, Revisión, Cerrado
-  sync_at      DateTime  @updatedAt
-
-  // Relaciones
-  empleado     ma_emple  @relation(fields: [cve_emple], references: [id])
+  clave        Int                 @id @default(autoincrement())
+  uuid_movil   String              @unique @db.VarChar(36)
+  cve_emple    Int
+  titulo       String              @db.VarChar(100)
+  fecha_inicio DateTime            @db.Date
+  presupuesto  Decimal             @db.Decimal(12, 2)
+  status_viaje String              @default("Abierto") @db.VarChar(20)
+  sync_at      DateTime            @updatedAt
+  empleado     ma_usuario          @relation(fields: [cve_emple], references: [clave])
   paradas      tr_paradas_gastos[]
   notas        tr_notas_viaje[]
 }
 
-// 4. Tabla de Paradas / Gastos
 model tr_paradas_gastos {
-  clave            Int      @id @default(autoincrement())
-  cve_viaje      Int
-  cve_catvj  Int
-  lugar         String   @db.VarChar(255)
-  hora_registro String   // Guardamos como string de hora (HH:mm)
-  monto         Decimal  @db.Decimal(12, 2)
-  propina       Decimal  @default(0) @db.Decimal(12, 2)
-  facturable    Boolean  @default(false)
-  descripcion   String?  @db.Text
+  clave         Int            @id @default(autoincrement())
+  cve_viaje     Int
+  cve_catvj     Int
+  lugar         String         @db.VarChar(255)
+  hora_registro String         @db.VarChar(10)
+  monto         Decimal        @db.Decimal(12, 2)
+  propina       Decimal        @default(0) @db.Decimal(12, 2)
+  facturable    Boolean        @default(false)
+  descripcion   String?        @db.Text
   lat           Float?
   lng           Float?
-
-  // Relaciones
-  viaje         tr_viajes     @relation(fields: [cve_viaje], references: [clave])
-  categoria     ma_catvj @relation(fields: [cve_catvj], references: [clave])
+  viaje         tr_viajes      @relation(fields: [cve_viaje], references: [clave])
+  categoria     ma_catvj       @relation(fields: [cve_catvj], references: [clave])
   evidencias    tr_evidencia[]
 }
 
-// 5. Tabla de Evidencia (Múltiples archivos por parada)
 model tr_evidencia {
-  clave            Int      @id @default(autoincrement())
-  cve_parada     Int
-  tipo_archivo  String   @db.VarChar(50) // image/jpeg, application/pdf
-  url_archivo   String   @db.Text
-  fuente        String?  @db.VarChar(20) // Camara, Galeria, Email
-
-  // Relaciones
-  parada        tr_paradas_gastos @relation(fields: [cve_parada], references: [clave])
+  clave        Int               @id @default(autoincrement())
+  cve_parada   Int
+  tipo_archivo String            @db.VarChar(50)
+  url_archivo  String            @db.Text
+  fuente       String?           @db.VarChar(20)
+  parada       tr_paradas_gastos @relation(fields: [cve_parada], references: [clave])
 }
 
-// 6. Tabla de Notas y Checklists (Organización del viajero)
 model tr_notas_viaje {
-  clave        Int      @id @default(autoincrement())
-  cve_viaje  Int
-  titulo    String   @db.VarChar(100)
-  contenido Json     // Aquí guardamos el checklist o texto libre en formato JSON
-  tipo_nota String   @default("Checklist") // Checklist o TextoLibre
-
-  // Relaciones
+  clave     Int       @id @default(autoincrement())
+  cve_viaje Int
+  titulo    String    @db.VarChar(100)
+  contenido Json
+  tipo_nota String    @default("Checklist") @db.VarChar(30)
   viaje     tr_viajes @relation(fields: [cve_viaje], references: [clave])
 }

@@ -22,16 +22,14 @@ const authMiddleware = async (req, res, next) => {
             return res.status(401).json({ message: 'No autorizado: El token es inválido (payload incorrecto).' });
         }
 
-        const user = await prisma.usuario.findUnique({
+        const user = await prisma.ma_usuario.findUnique({
             where: {
                 clave: userCve
             },
-            // Selecciona solo los campos que quieres exponer, excluyendo la contraseña.
             select: {
                 clave: true,
-                descri: true,
+                nombre_completo: true,
                 username: true
-                // Aquí puedes añadir otros campos del usuario que necesites.
             }
         });
 

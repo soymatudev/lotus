@@ -71,7 +71,8 @@ exports.profile = async (req, res, next) => {
         
         res.status(200).json(userProfile);
     } catch (error) {
-        // Pass any errors to the global error handler
+        Logger.error(`Error retrieving user profile for user with ID ${req.user.clave}: ${error.message}`);
+        Logger.error(error);
         next(error);
     }
 }

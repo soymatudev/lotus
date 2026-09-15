@@ -1,7 +1,11 @@
 const fs = require('fs');
 const path = require('path');
 
-const LOG_FILE_PATH = path.join(__dirname, '../../../logs/process.log');
+const logDir = path.join(__dirname, '../../logs');
+if (!fs.existsSync(logDir)) {
+    fs.mkdirSync(logDir, { recursive: true });
+}
+const LOG_FILE_PATH = path.join(logDir, 'process.log');
 
 class Logger {
 

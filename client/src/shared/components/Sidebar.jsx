@@ -40,57 +40,59 @@ const Sidebar = ({ userProfile }) => {
 };
 
 const buildMenuTree = (menuData) => {
+  if (!Array.isArray(menuData)) return [];
   const menuTree = [];
 
   const iconMap = {
     'inicio': Home,
     'inventarios': Box,
-    'utilerias': Settings,
+    'seguridad': Settings,
+    'ventas': Box,
+    'administracion': LayoutDashboard,
     'reportes': Database,
     'dashboard': LayoutDashboard,
     'default': Box,
   };
 
   menuData.forEach(row => {
+    if (!row.menu) return;
     const pathParts = row.menu.split('.');
     let currentLevel = menuTree;
+    let accumulatedPath = [];
 
     pathParts.forEach((part, index) => {
-
-      const partId = part.toLowerCase().trim();
+      const partSlug = part.toLowerCase().trim().replace(/\s+/g, '_');
+      accumulatedPath.push(partSlug);
+      // ID único acumulado del nodo (ej: "inventarios_reportes" vs "ventas_reportes")
+      const fullNodeId = accumulatedPath.join('_');
       const isLastPart = index === pathParts.length - 1;
 
-      let existingItem = currentLevel.find(item => item.id === partId);
+      let existingItem = currentLevel.find(item => item.id === fullNodeId);
 
       if (!existingItem) {
         existingItem = {
-          id: partId,
-          label: part.charAt(0).toUpperCase() + part.slice(1),
-          icon: iconMap[partId] || iconMap['default'],
+          id: fullNodeId,
+          label: part.trim(),
+          icon: iconMap[partSlug] || iconMap['default'],
           children: []
         };
-
-        if (!isLastPart) {
-          existingItem.children = [];
-        }
-
         currentLevel.push(existingItem);
       }
 
       if (isLastPart) {
+        // En el nodo hoja, se usa la descripción real del módulo y la ruta única
+        existingItem.label = row.modulo || part.trim();
         existingItem.route = row.ruta;
-        existingItem.modulo = row.modulo;
         existingItem.cve_modulo = row.cve_modulo;
-      }
-
-      if (!isLastPart) {
+        existingItem.componentId = row.ruta ? row.ruta.replace(/^\//, '').replace(/\//g, '_') : fullNodeId;
+        delete existingItem.children; // Los nodos hoja no tienen hijos
+      } else {
         currentLevel = existingItem.children;
       }
-
     });
   });
 
   return menuTree;
-}
+};
 
 export default Sidebar;

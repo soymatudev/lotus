@@ -6,7 +6,7 @@ require('dotenv').config();
 
 exports.getAllUsers = async () => {
     try {
-        const users = await prisma.usuario.findMany();
+        const users = await prisma.ma_usuario.findMany();
         Logger.info(`Retrieved all users: ${users.length} users found.`);
         return users;
     } catch (error) {
@@ -17,11 +17,13 @@ exports.getAllUsers = async () => {
 
 exports.getAllUsersWithPermissions = async () => {
     try {
-        const users = await prisma.usuario.findMany();
-        for (const user of users) {
-            const permisos = await getPermisosByUserId(user.clave);
-            user.permisos = permisos;
-        }
+        const users = await prisma.ma_usuario.findMany({
+            include: {
+                permisos: {
+                    include: { modulo: true }
+                }
+            }
+        });
         Logger.info(`Retrieved all users with permissions: ${users.length} users found.`);
         return users;
     } catch (error) {
@@ -37,7 +39,7 @@ exports.getPaginated = async (page, pageSize, descri) => {
     const where = descri ? {
         OR: [
             {
-                descri: {
+                nombre_completo: {
                     contains: descri,
                     mode: 'insensitive',
                 },
@@ -53,16 +55,18 @@ exports.getPaginated = async (page, pageSize, descri) => {
 
     try {
         const [total, usuarios] = await prisma.$transaction([
-            prisma.usuario.count({ where }),
-            prisma.usuario.findMany({
+            prisma.ma_usuario.count({ where }),
+            prisma.ma_usuario.findMany({
                 where,
                 include: {
-                    usuario_permiso: true, // Include the permissions
+                    permisos: {
+                        include: { modulo: true }
+                    },
                 },
                 skip,
                 take,
                 orderBy: {
-                    descri: 'asc',
+                    clave: 'asc',
                 },
             }),
         ]);
@@ -86,10 +90,12 @@ exports.getPaginated = async (page, pageSize, descri) => {
 
 exports.getUserById = async (cve) => {
     try {
-        const user = await prisma.usuario.findUnique({
+        const user = await prisma.ma_usuario.findUnique({
             where: { clave: parseInt(cve) },
             include: {
-                usuario_permiso: true
+                permisos: {
+                    include: { modulo: true }
+                }
             }
         });
         if (!user) {
@@ -106,7 +112,7 @@ exports.getUserById = async (cve) => {
 
 exports.login = async (username, password) => {
     try {
-        const user = await prisma.usuario.findFirst({
+        const user = await prisma.ma_usuario.findFirst({
             where: {
                 username: username
             }
@@ -137,24 +143,40 @@ exports.login = async (username, password) => {
 
 exports.profile = async (clave) => {
     try {
-        const userProfile = await prisma.$queryRaw`SELECT 
-        a.clave, a.descri, a.username, STRING_AGG(CAST(b.clave as TEXT), ',') as cve_permi, STRING_AGG(b.descri, ',') as permiso, 
-        d.clave as cve_modulo, d.descri as modulo, d.ruta, d.menu, c.cve_empresa
-        FROM usuario a, permiso b, usuario_permiso c, ma_modulo d
-        WHERE a.clave = ${parseInt(clave)}
-        and a.clave = c.cve_usuario
-        and b.clave = c.cve_permiso
-        and b.cve_modulo = d.clave
-        group by a.clave, d.clave, c.cve_empresa
-        order by d.descri`;
+        const userWithPerms = await prisma.ma_usuario.findUnique({
+            where: { clave: parseInt(clave) },
+            include: {
+                permisos: {
+                    include: {
+                        modulo: true
+                    }
+                }
+            }
+        });
 
-        if (!userProfile) {
+        if (!userWithPerms) {
             Logger.info(`Profile not found for user ID: ${clave}`);
             return null;
         }
 
+        const profileData = userWithPerms.permisos
+            .filter(p => p.puede_leer)
+            .map(p => ({
+                clave: userWithPerms.clave,
+                username: userWithPerms.username,
+                descri: userWithPerms.nombre_completo || userWithPerms.username,
+                cve_modulo: p.modulo.clave,
+                modulo: p.modulo.descri,
+                ruta: p.modulo.ruta,
+                menu: p.modulo.menu,
+                puede_leer: p.puede_leer,
+                puede_escribir: p.puede_escribir,
+                puede_eliminar: p.puede_eliminar,
+                cve_empresa: p.cve_empresa
+            }));
+
         Logger.info(`Profile retrieved for user ID: ${clave}`);
-        return userProfile;
+        return profileData;
     } catch (error) {
         Logger.error(`Error fetching profile for user ID ${clave}: ${error.message}`);
         throw new Error('Failed to fetch profile due to server error');
@@ -167,8 +189,10 @@ exports.register = async (userData, usuarioPermisoData) => {
         const newUser = await setUser(userData);
         Logger.info(`New user registered: ${JSON.stringify(newUser)}`); 
 
-        usuarioPermisoData.forEach(up => up.cve_usuario = newUser.clave);
-        await setusuarioPermiso(usuarioPermisoData);
+        if (usuarioPermisoData && usuarioPermisoData.length > 0) {
+            usuarioPermisoData.forEach(up => up.cve_usuario = newUser.clave);
+            await setusuarioPermiso(usuarioPermisoData);
+        }
 
         return newUser;
     } catch (error) {
@@ -204,7 +228,6 @@ exports.updateUsuario = async (cve, updateData, usuarioPermisosData) => {
 
 exports.logout = async () => {
     try {
-        // Future business logic for logout can go here (e.g., token invalidation).
         Logger.info(`User logout process initiated.`);
         return;
     } catch (error) {
@@ -214,20 +237,20 @@ exports.logout = async () => {
 }
 
 const getPasswordHash = async (plainPassword) => {
-    const saltRounds = parseInt(process.env.HASH_ROUNDS);
+    const saltRounds = parseInt(process.env.HASH_ROUNDS) || 10;
     const hash = await bcrypt.hash(plainPassword, saltRounds);
     return hash;
 }
 
 const setUser = async (userData) => {
-    const newUser = await prisma.usuario.create({
+    const newUser = await prisma.ma_usuario.create({
         data: userData
     });
     return newUser;
 }
 
 const setusuarioPermiso = async (usuarioPermisoData) => {
-    const newUsuarioPermiso = await prisma.usuario_permiso.createMany({
+    const newUsuarioPermiso = await prisma.de_permiso.createMany({
         data: usuarioPermisoData
     });
     return newUsuarioPermiso;
@@ -236,9 +259,9 @@ const setusuarioPermiso = async (usuarioPermisoData) => {
 const generateToken = (user) => {
     try {
         const token = jwt.sign(
-            { userId: user.id, userCve: user.clave, descri: user.descri, username: user.username },
-            process.env.JWT_SECRET,
-            { expiresIn: '2h' }
+            { userId: user.clave, userCve: user.clave, descri: user.nombre_completo || user.username, username: user.username },
+            process.env.JWT_SECRET || 'secret_lotus_key',
+            { expiresIn: '8h' }
         );
         return token;
     } catch (error) {
@@ -247,20 +270,12 @@ const generateToken = (user) => {
     }
 }
 
-
-const getPermisosByUserId = async (userId) => {
-    const permisos = await prisma.usuario_permiso.findMany({
-        where: { cve_usuario: userId }
-    });
-    return permisos;
-}
-
 const updateUsuarioData = async (cve, updateData) => {
     try {
         if(updateData.hash_password) {
             updateData.hash_password = await getPasswordHash(updateData.hash_password);
         }
-        const result = await prisma.usuario.update({
+        const result = await prisma.ma_usuario.update({
             where: { clave: parseInt(cve) },
             data: updateData
         });
@@ -277,10 +292,10 @@ const updateUsuarioData = async (cve, updateData) => {
 
 const updateUsuarioPermiso = async (cve, usuarioPermisosData) => {
     try {
-        await prisma.usuario_permiso.deleteMany({
+        await prisma.de_permiso.deleteMany({
             where: { cve_usuario: parseInt(cve) }
         });
-        const newUsuarioPermisos = await prisma.usuario_permiso.createMany({
+        const newUsuarioPermisos = await prisma.de_permiso.createMany({
             data: usuarioPermisosData
         });
         return newUsuarioPermisos;

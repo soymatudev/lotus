@@ -61,19 +61,21 @@ const MenuItem = ({ item, depth = 0 }) => {
     if (hasChildren) {
       setIsOpen(!isOpen);
     } else {
+      const targetId = item.componentId || item.id;
       // 2. Busca el componente en el mapa
-      const componentToRender = componentMap[item.id] || <NotImplemented label={item.label} />;
+      const componentToRender = componentMap[targetId] || <NotImplemented label={item.label} />;
 
-      // 3. Llama a openTab con el componente correcto
+      // 3. Llama a openTab con el id único del componente
       openTab({
-        id: item.id,
+        id: targetId,
         label: item.label,
         component: componentToRender,
       });
     }
   };
 
-  const isActive = !hasChildren && activeTab === item.id;
+  const targetId = item.componentId || item.id;
+  const isActive = !hasChildren && activeTab === targetId;
 
   return (
     <div className="select-none text-gray-300">
