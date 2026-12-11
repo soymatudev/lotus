@@ -9,13 +9,16 @@ const Input = ({
   required = false,
   placeholder = '',
   autoComplete = '',
+  disabled = false,
 }) => {
   return (
     <div>
-      <label htmlFor={id} className="block text-sm font-medium text-gray-300">
-        {label}
-      </label>
-      <div className="mt-1">
+      {label && (
+        <label htmlFor={id} className="block text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300 mb-1.5">
+          {label}
+        </label>
+      )}
+      <div>
         <input
           id={id}
           name={id}
@@ -25,7 +28,8 @@ const Input = ({
           required={required}
           placeholder={placeholder}
           autoComplete={autoComplete}
-          className="appearance-none block w-full px-3 py-2 bg-gray-700 border border-gray-600 rounded-md shadow-sm placeholder-gray-400 focus:outline-none focus:ring-indigo-500 focus:border-indigo-500 sm:text-sm transition duration-150 ease-in-out"
+          disabled={disabled}
+          className="appearance-none block w-full px-3.5 py-2.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-slate-800 dark:text-slate-100 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-rose-500 focus:border-transparent text-sm transition-all duration-150 disabled:opacity-50"
         />
       </div>
     </div>

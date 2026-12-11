@@ -2,11 +2,14 @@ const empresasService = require('./empresas.service');
 const asyncHandler = require('../../shared/utils/asyncHandler');
 const { NotFoundError } = require('../../shared/utils/CustomError');
 
+exports.getUserEmpresas = asyncHandler(async (req, res) => {
+    const userId = req.user.clave;
+    const empresas = await empresasService.getUserEmpresas(userId);
+    res.status(200).json(empresas);
+});
+
 exports.getAllEmpresas = asyncHandler(async (req, res) => {
     const empresas = await empresasService.getAllEmpresas();
-    if (!empresas || empresas.length === 0) {
-        throw new NotFoundError('No se encontraron empresas');
-    }
     res.status(200).json(empresas);
 });
 
@@ -16,10 +19,6 @@ exports.getEmpresasPaginadas = asyncHandler(async (req, res) => {
     const pageSizeNum = parseInt(pageSize, 10) || 10;
 
     const result = await empresasService.getEmpresasPaginadas(pageNum, pageSizeNum, nombre);
-
-    if (!result || result.empresas.length === 0) {
-        throw new NotFoundError('No se encontraron empresas para los criterios dados');
-    }
     res.status(200).json(result);
 });
 

@@ -2,19 +2,37 @@ const { prisma } = require('../../shared/config/prismaClient');
 const { NotFoundError } = require('../../shared/utils/CustomError');
 
 exports.getAllEmpresas = async () => {
-    const empresas = await prisma.ma_empresa.findMany();
+    const empresas = await prisma.ma_empresa.findMany({
+        where: { status: true },
+        orderBy: { clave: 'asc' }
+    });
     return empresas;
 }
+
+exports.getUserEmpresas = async (userId) => {
+    const userEmpresas = await prisma.de_usuario_empresa.findMany({
+        where: {
+            cve_usuario: parseInt(userId),
+            status: true,
+            empresa: { status: true }
+        },
+        include: {
+            empresa: true
+        }
+    });
+
+    return userEmpresas.map(ue => ue.empresa);
+};
 
 exports.getEmpresasPaginadas = async (page = 1, pageSize = 10, nombre = '') => {
     const skip = (page - 1) * pageSize;
     const take = parseInt(pageSize, 10);
 
     const where = nombre ? {
-        nombre: {
-            contains: nombre,
-            mode: 'insensitive',
-        },
+        OR: [
+            { nombre_corto: { contains: nombre, mode: 'insensitive' } },
+            { razon_social: { contains: nombre, mode: 'insensitive' } }
+        ]
     } : {};
 
     const [total, empresas] = await prisma.$transaction([
@@ -23,9 +41,16 @@ exports.getEmpresasPaginadas = async (page = 1, pageSize = 10, nombre = '') => {
             where,
             skip,
             take,
-            orderBy: {
-                nombre: 'asc',
-            },
+            orderBy: { clave: 'asc' },
+            include: {
+                usuarios_acceso: {
+                    include: {
+                        usuario: {
+                            select: { clave: true, username: true, nombre_completo: true }
+                        }
+                    }
+                }
+            }
         }),
     ]);
 
@@ -43,8 +68,17 @@ exports.getEmpresasPaginadas = async (page = 1, pageSize = 10, nombre = '') => {
 };
 
 exports.getEmpresaByCve = async (cve) => {
-    const empresa = await prisma.ma_empresa.findUnique({ // Assuming 'clave' is unique for ma_empresa
-        where: { clave: cve }
+    const empresa = await prisma.ma_empresa.findUnique({
+        where: { clave: parseInt(cve) },
+        include: {
+            usuarios_acceso: {
+                include: {
+                    usuario: {
+                        select: { clave: true, username: true, nombre_completo: true }
+                    }
+                }
+            }
+        }
     });
     if (!empresa) {
         throw new NotFoundError(`No se encontró empresa con la clave ${cve}`);
@@ -52,39 +86,52 @@ exports.getEmpresaByCve = async (cve) => {
     return empresa;
 }
 
-exports.updateEmpresa = async (cve, updateData) => {
-    try {
-        const result = await prisma.ma_empresa.update({
-            where: { clave: cve },
-            data: updateData
-        });
-        return result;
-    } catch (error) {
-        if (error.code === 'P2025') { // Prisma's 'Record to update not found'
-            throw new NotFoundError(`No se encontró empresa con la clave ${cve}`);
-        }
-        throw error;
-    }
-}
-
 exports.setEmpresa = async (empresaData) => {
+    const { usuarios_ids, ...data } = empresaData;
     const newEmpresa = await prisma.ma_empresa.create({
-        data: empresaData
+        data
     });
+
+    if (usuarios_ids && usuarios_ids.length > 0) {
+        const assignments = usuarios_ids.map(uid => ({
+            cve_usuario: parseInt(uid),
+            cve_empresa: newEmpresa.clave,
+            status: true
+        }));
+        await prisma.de_usuario_empresa.createMany({ data: assignments });
+    }
+
     return newEmpresa;
 }
 
-exports.deleteEmpresa = async (cve) => {
-    try {
-        const result = await prisma.ma_empresa.update({ // Assuming soft delete by setting status to false
-            where: { clave: cve },
-            data: { status: false }
-        });
-        return result;
-    } catch (error) {
-        if (error.code === 'P2025') { // Prisma's 'Record to update not found'
-            throw new NotFoundError(`No se encontró empresa con la clave ${cve} para desactivar`);
+exports.updateEmpresa = async (cve, updateData) => {
+    const empresaId = parseInt(cve);
+    const { usuarios_ids, ...data } = updateData;
+    
+    const result = await prisma.ma_empresa.update({
+        where: { clave: empresaId },
+        data
+    });
+
+    if (usuarios_ids !== undefined) {
+        await prisma.de_usuario_empresa.deleteMany({ where: { cve_empresa: empresaId } });
+        if (usuarios_ids.length > 0) {
+            const assignments = usuarios_ids.map(uid => ({
+                cve_usuario: parseInt(uid),
+                cve_empresa: empresaId,
+                status: true
+            }));
+            await prisma.de_usuario_empresa.createMany({ data: assignments });
         }
-        throw error;
     }
+
+    return result;
+}
+
+exports.deleteEmpresa = async (cve) => {
+    const result = await prisma.ma_empresa.update({
+        where: { clave: parseInt(cve) },
+        data: { status: false }
+    });
+    return result;
 }

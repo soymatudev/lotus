@@ -1,64 +1,42 @@
-Documento de Arquitectura y Diseño: Proyecto Lotus (POS & ERP)
-1. Identidad del Proyecto
-Nombre del Sistema: Lotus (Inspirado en el concepto de renacimiento y resiliencia).
+# Documentación de Arquitectura y Diseño: Proyecto Lotus (POS & ERP)
 
-Propósito: Sistema ERP modular y Punto de Venta (POS) híbrido (Local/Nube), diseñado inicialmente para cafeterías pero escalable multi-sucursal.
+---
 
-Entorno del Servidor Local: Fedora Linux (ideal para contenedores Docker, bases de datos locales y servicios en segundo plano).
+## 1. Identidad del Proyecto
+- **Nombre del Sistema:** **Lotus** (Punto de Venta Local) & **Lotmex** (ERP Central en Nube).
+- **Propósito:** Sistema ERP modular y Punto de Venta (POS) híbrido (Offline-First Local / Cloud Central), orientado a **abarrotes, productos generales y tienda departamental** con soporte multi-sucursal y arquitectura agnóstica de **terminales de pago generales** (incluyendo Mercado Pago Point).
+- **Entorno del Servidor Local:** Fedora Linux (Contenedores Docker, bases de datos PostgreSQL `lotus` y servicios en segundo plano).
+- **Filosofía Operativa:** Offline-First para la caja (operación continua en mostrador aun sin internet) y sincronización asíncrona hacia la base de datos central en la nube (`lotmex`).
 
-Filosofía Operativa: Offline-First para la caja (operación continua aun sin internet) y sincronización asíncrona hacia la base de datos central en la nube.
+---
 
-2. Arquitectura de Red y Bases de Datos Híbridas
-El sistema manejará un multi-tenancy o selección de conexiones a base de datos basada en Roles y Permisos de Usuario:
+## 2. Documento Principal de Especificación
+Para consultar el desglose completo de la arquitectura, esquema relacional de tablas `ma_*` y `de_*`, flujo de ventas con folios de sucursal, pagos mixtos, terminales generales, facturación CFDI 4.0 y sistema de diseño visual Light-First, consulta:
 
-Base de Datos Local (Sucursal):
+👉 **[`RESUMEN_EJECUTIVO_LOTUS.md`](file:///var/www/lotus/RESUMEN_EJECUTIVO_LOTUS.md)**
 
-Alojada en el servidor Fedora de la cafetería.
+---
 
-Es la base principal para el módulo POS y operaciones diarias rápidas (ventas, impresión de tickets, control de inventario local en tiempo real).
+## 3. Resumen de Estructura de Base de Datos (`lotus` / `lotmex`)
 
-Base de Datos Remota (Nube):
+- **Core & Seguridad:** `ma_empresa`, `de_usuario_empresa`, `ma_sucursal`, `ma_usuario`, `ma_modulo`, `de_permiso`, `ma_almus`, `ma_telegramids`.
+- **Catálogo Comercial, Impuestos & Unidades:** `ma_departamento`, `ma_familia`, `ma_linea`, `ma_marca`, `ma_unidad_medida`, `ma_impuesto`, `ma_producto`, `de_producto_codigo` (códigos de barras alternos y presentaciones), `ma_proveedor`, `de_producto_proveedor`.
+- **Precios & Promociones:** `ma_lista_precio`, `de_producto_precio` (niveles y escalas por volumen), `de_precio_historial`, `de_polpr` (política central en nube `lotmex`), `ma_promocion`, `de_promocion`.
+- **Almacén & Existencias:** `ma_almacen`, `de_existencia` (stock y costo por producto y almacén), `ma_movim_inventario`, `de_movim_inventario`.
+- **Cajas, Turnos & Arqueos:** `ma_caja`, `ma_denominacion`, `ma_caja_turno`, `de_caja_movimiento`.
+- **POS, Ventas & Devoluciones:** `ma_ticket`, `de_ticket` (carritos activos, pausados y cotizaciones) vs `ma_venta`, `de_venta`, `de_venta_pago` (pagos mixtos inmutables con folio prefijado por sucursal), `ma_devolucion`, `de_devolucion`.
+- **Terminales de Pago (General + Mercado Pago):** `ma_terminal_proveedor`, `ma_terminal`, `ma_terminal_transaccion`.
+- **Clientes, Crédito & Facturación SAT CFDI 4.0:** `ma_cliente`, `de_cliente_movimiento`, `ma_factura`, `de_factura` (Individual y Factura Global Diaria a Público en General).
+- **Add-on Opcional de Sensores (Cuartos Fríos / Refrigeradores):** `ma_equipo`, `ma_regzoro`, `ma_sesus`, `ma_unidad`, `de_zona`.
 
-Base de datos centralizada.
+---
 
-Recibe la réplica/sincronización periódica de los movimientos de la sucursal (ventas, cortes de caja, mermas, inventarios).
+## 4. Estado de Ejecución
 
-Permite consultar métricas globales, consolidar información de múltiples sucursales y servir como respaldo histórico.
-
-Mecanismo de Conexión Dinámica:
-
-El usuario, al autenticarse, evalúa sus permisos.
-
-Desde la interfaz se podrá alternar o conectar a la base local (para operación en barra y revisión rápida de inventario de sucursal) o a la remota (si se tienen los privilegios de administrador global y se requiere consultar datos históricos consolidados, o si la red local presenta fallas de conectividad con el servidor local pero hay acceso a internet).
-
-3. Módulo de Pagos y Resiliencia (Offline & Online)
-El flujo de cobro del POS contemplará 3 escenarios de pago diseñados para no detener la operación ante fallas de infraestructura:
-
-Pago con Tarjeta (Online / API Mercado Pago):
-
-Se ejecuta cuando hay conexión estable a internet.
-
-Envía el monto directamente a la terminal de Mercado Pago mediante su API para automatizar el cobro y evitar errores de dedo en la terminal.
-
-Pago en Efectivo (Independiente de Conexión):
-
-Operación 100% local.
-
-Calcula el cambio, abre el cajón de dinero (por pulso o eventos locales) y registra la transacción en la base de datos local de inmediato.
-
-Pago con Transferencia (Modo de Contingencia / Offline de Red o API):
-
-Se usa cuando el internet falla y la API de Mercado Pago no puede enlazarse digitalmente con el sistema.
-
-El cliente realiza la transferencia desde su app bancaria de forma independiente, el cajero valida el comprobante visualmente o mediante notificación bancaria en su propio dispositivo, y el sistema registra la venta marcándola con este método de pago específico para su posterior conciliación.
-
-4. Estructura Modular Propuesta (Heredada y Adaptada de ThunderSC)
-Módulo Core / Auth: Control de usuarios, roles estrictos, permisos y selector dinámico de esquemas/bases de datos (Local vs. Remota).
-
-Módulo Inventarios / Catálogos: Almacenes, insumos, productos de barra, recetas (descuento de inventario por receta al vender un café, ej: restar gramos de café y mililitros de leche) y mermas.
-
-Módulo POS (Nuevo): Interfaz ágil optimizada para ventas rápidas, apertura/cierre de turnos de caja, manejo de tickets y los 3 métodos de pago descritos.
-
-Módulo Administrativo / ERP: Reportes gerenciales, control de gastos/caja chica (adaptando la lógica previa de viáticos/gastos), y panel de supervisión.
-
-Módulo de Sincronización: Script/servicio en background encargado de empaquetar y subir de forma segura los logs y transacciones locales hacia la nube de manera periódica.
+- **Fase 0 (Limpieza y Enfoque):** Retirados módulos heredados ajenos y `viajes`; conservado módulo mínimo de `sensores` como add-on comercializable.
+- **Base de Datos PostgreSQL:** Esquema reestructurado en [`schema.prisma`](file:///var/www/lotus/api/prisma/schema.prisma) para abarrotes, pagos mixtos y terminales generales.
+- **Módulo & Selector de Empresas:**
+  - Drawer lateral derecho (`EmpresasDrawer.jsx`) para cambio dinámico de contexto de base de datos activa.
+  - Vista administrativa (`EmpresasPage.jsx`) con gestión de WebServices, nodos CEDIS/Tienda y asignación de usuarios (`de_usuario_empresa`).
+- **Autenticación:** Dual (Cookies HTTP-Only + Header `Authorization: Bearer <token>`).
+- **Sistema Visual (Frontend):** Light-First con conmutador de tema Claro ☀️ / Oscuro 🌙 (`darkMode: 'class'`), paleta desaturada minimalista y árbol de menú jerárquico acumulativo.

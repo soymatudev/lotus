@@ -1,71 +1,53 @@
 import React, { useState } from 'react';
-import { ChevronDown, ChevronRight, Construction } from 'lucide-react';
+import { ChevronDown, ChevronRight, Flower2 } from 'lucide-react';
 import { useTabs } from '../context/TabsContext';
 
-// Importa las páginas de los módulos aquí
 import AlmacenesPage from '../../features/almacenes/pages/AlmacenesPage';
-import DepartamentosPage from '../../features/departamentos/pages/DepartamentosPage';
 import ModulosPage from '../../features/modulos/pages/ModulosPage';
 import UsuariosPage from '../../features/usuarios/pages/UsuariosPage';
-import EmpleadosPage from '../../features/empleados/pages/EmpleadosPage';
 import EmpresasPage from '../../features/empresas/pages/EmpresasPage';
 import MarcasPage from '../../features/marcas/pages/MarcasPage';
-import EquiposPage from '../../features/equipos/pages/EquiposPage';
-import EntradaMasivaEquiposPage from '../../features/equipos/pages/EntradaMasivaEquiposPage';
 import SensoresDashboard from '../../features/sensores/SensoresDashboard';
-import MovimientosInventarioPage from '../../features/movimientos/MovimientosInventarioPage';
-import ViajesModule from '../../features/viajes/ViajesModule';
-import ReporteGeneralEquipos from '../../features/equipos/components/ReporteGeneralEquipos';
-import BackupsMonitor from '../../features/backups/components/BackupsMonitor';
-import Clasificaciones from '../../features/clasificaciones/pages/ClasificacionesPage';
 
-// 1. Mapa de componentes
-// Asocia el 'id' del item del menú con el componente de la página que debe renderizar.
 const componentMap = {
-  almacenes: <AlmacenesPage />,
-  departamentos: <DepartamentosPage />,
-  modulos: <ModulosPage />,
-  usuarios: <UsuariosPage />,
-  empleados: <EmpleadosPage />,
+  seguridad_usuarios: <UsuariosPage />,
+  seguridad_modulos: <ModulosPage />,
+  seguridad_empresas: <EmpresasPage />,
   empresas: <EmpresasPage />,
+  almacenes: <AlmacenesPage />,
+  inventarios_almacenes: <AlmacenesPage />,
   marcas: <MarcasPage />,
-  equipos: <EntradaMasivaEquiposPage />,
-  clasificaciones: <Clasificaciones />,
-  movimiento_equipos: <EquiposPage />,
+  inventarios_marcas: <MarcasPage />,
   sensores: <SensoresDashboard />,
-  movimientos: <MovimientosInventarioPage />,
-  viajes: <ViajesModule />,
-  reporte_equipos: <ReporteGeneralEquipos />,
-  backups: <BackupsMonitor />,
-  // Agrega aquí otras páginas a medida que las vayas creando
-  // marcas: <MarcasPage />,
-  // equipos: <EquiposPage />,
+  monitoreo_sensores: <SensoresDashboard />,
 };
 
-// Componente genérico para vistas no implementadas
 const NotImplemented = ({ label }) => (
-  <div className="flex flex-col items-center justify-center h-full text-gray-500">
-    <Construction size={64} className="mb-4 opacity-50" />
-    <h2 className="text-2xl font-bold mb-2">En Construcción</h2>
-    <p>La vista para <span className="font-semibold text-gray-400">{label}</span> aún no ha sido implementada.</p>
+  <div className="flex flex-col items-center justify-center h-full p-8 text-slate-400 dark:text-slate-500">
+    <div className="w-14 h-14 rounded-full bg-slate-100 dark:bg-slate-800 text-rose-600 dark:text-rose-400 flex items-center justify-center mb-3">
+      <Flower2 size={28} />
+    </div>
+    <h2 className="text-lg font-semibold mb-1 text-slate-800 dark:text-slate-200">Módulo Lotus</h2>
+    <p className="text-xs text-center max-w-xs text-slate-500 dark:text-slate-400">
+      La vista para <span className="font-semibold text-rose-600 dark:text-rose-400">{label}</span> se encuentra disponible para integración.
+    </p>
   </div>
 );
 
-
 const MenuItem = ({ item, depth = 0 }) => {
-  const [isOpen, setIsOpen] = useState(false);
+  const [isOpen, setIsOpen] = useState(depth === 0);
   const { openTab, activeTab } = useTabs();
   const hasChildren = item.children && item.children.length > 0;
+
+  const targetId = item.componentId || item.id;
+  const isActive = !hasChildren && activeTab === targetId;
 
   const handleClick = () => {
     if (hasChildren) {
       setIsOpen(!isOpen);
     } else {
-      const targetId = item.componentId || item.id;
-      // 2. Busca el componente en el mapa
       const componentToRender = componentMap[targetId] || <NotImplemented label={item.label} />;
 
-      // 3. Llama a openTab con el id único del componente
       openTab({
         id: targetId,
         label: item.label,
@@ -74,33 +56,37 @@ const MenuItem = ({ item, depth = 0 }) => {
     }
   };
 
-  const targetId = item.componentId || item.id;
-  const isActive = !hasChildren && activeTab === targetId;
-
   return (
-    <div className="select-none text-gray-300">
+    <div className="select-none text-slate-700 dark:text-slate-300">
       <div
         className={`
-          flex items-center justify-between px-4 py-2.5 cursor-pointer transition-colors text-sm
+          flex items-center justify-between px-3 py-2 cursor-pointer transition-colors duration-150 rounded-lg text-xs font-medium my-0.5
           ${isActive
-            ? 'bg-gray-700 text-white border-r-4 border-indigo-500'
-            : 'hover:bg-gray-700/50'
+            ? 'bg-rose-50 dark:bg-slate-800 text-rose-700 dark:text-rose-400 font-semibold border-l-3 border-rose-600 dark:border-rose-500'
+            : 'hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300'
           }
         `}
-        style={{ paddingLeft: `${depth * 1.25 + 1}rem` }}
+        style={{ paddingLeft: `${depth * 0.85 + 0.75}rem` }}
         onClick={handleClick}
       >
-        <div className="flex items-center gap-3">
-          {item.icon && <item.icon size={16} />}
-          <span>{item.label}</span>
+        <div className="flex items-center gap-2.5 min-w-0">
+          {item.icon && (
+            <item.icon
+              size={15}
+              className={`${isActive ? 'text-rose-600 dark:text-rose-400' : 'text-slate-400 dark:text-slate-500'} shrink-0`}
+            />
+          )}
+          <span className="truncate">{item.label}</span>
         </div>
         {hasChildren && (
-          isOpen ? <ChevronDown size={14} /> : <ChevronRight size={14} />
+          <span className="text-slate-400 dark:text-slate-500 shrink-0">
+            {isOpen ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
+          </span>
         )}
       </div>
 
       {hasChildren && isOpen && (
-        <div className="overflow-hidden transition-all duration-300 bg-gray-800/50">
+        <div className="overflow-hidden transition-all duration-150 border-l border-slate-200 dark:border-slate-800 ml-3.5 my-0.5 space-y-0.5">
           {item.children.map(child => (
             <MenuItem
               key={child.id}
