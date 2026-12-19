@@ -20,6 +20,11 @@ const productosRouter = require('./features/productos/productos.routes');
 const preciosRouter = require('./features/precios/precios.routes');
 const inventariosRouter = require('./features/inventarios/inventarios.routes');
 
+// Operación POS, Cajas/Turnos y Terminales Generales
+const cajaRouter = require('./features/caja/caja.routes');
+const terminalesRouter = require('./features/terminales/terminales.routes');
+const posRouter = require('./features/pos/pos.routes');
+
 // Add-on Opcional: Monitoreo de Sensores (refrigeradores / cuartos fríos)
 const sensoresRouter = require('./features/sensores/sensores.routes');
 
@@ -39,6 +44,10 @@ router.use('/clientes', clientesRouter);
 router.use('/productos', productosRouter);
 router.use('/precios', preciosRouter);
 router.use('/inventarios', inventariosRouter);
+
+router.use('/caja', cajaRouter);
+router.use('/terminales', terminalesRouter);
+router.use('/pos', posRouter);
 
 router.use('/sensores', sensoresRouter);
 
