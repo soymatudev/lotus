@@ -1,33 +1,24 @@
-// En este archivo configuraremos la comunicación con el backend para la autenticación.
-import { api } from '../../../shared/services/ApiClient'; // Suponiendo que tenemos un archivo api.js para la config de fetch/axios
-
-/**
- * Llama al endpoint de login del backend.
- * @param {string} email 
- * @param {string} password 
- * @returns {Promise<{user: object, token: string}>}
- */
+import { api } from '../../../shared/services/ApiClient';
 
 export const AuthService = {
-
   loginUser: async (userData) => {
-      return api.post('/auth/login', userData);
+    return api.post('/auth/login', userData);
   },
 
   registerUser: async (userData) => {
-      return api.post('/auth/register', userData);
+    return api.post('/auth/register', userData);
   },
 
   logoutUser: async () => {
-      return api.post('/auth/logout');
+    return api.post('/auth/logout');
   },
 
-  getProfile: async () => {
-      return api.get('/auth/profile/');
+  getProfile: async (cveEmpresa = null) => {
+    const qs = cveEmpresa ? `?cve_empresa=${encodeURIComponent(cveEmpresa)}` : '';
+    return api.get(`/auth/profile${qs}`);
   },
 
-    updateUser: async (cve, userData) => {
-        return api.put(`/auth/profile/${cve}`, userData);
-    },
-
+  updateUser: async (cve, userData) => {
+    return api.put(`/auth/profile/${cve}`, userData);
+  },
 };

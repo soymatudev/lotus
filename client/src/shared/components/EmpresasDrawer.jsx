@@ -2,9 +2,11 @@ import React, { useState, useEffect } from 'react';
 import { X, Database, Check, Building2, Store, Server, Globe, RefreshCw } from 'lucide-react';
 import { api } from '../services/ApiClient';
 import { useUI } from '../context/UIContext';
+import { useAuth } from '../hooks/useAuth';
 
 const EmpresasDrawer = () => {
   const { isEmpresasDrawerOpen, setEmpresasDrawerOpen, activeEmpresa, setActiveEmpresa } = useUI();
+  const { refreshProfile } = useAuth();
   const [empresas, setEmpresas] = useState([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
@@ -16,7 +18,6 @@ const EmpresasDrawer = () => {
       const data = await api.get('/empresas/mis-empresas');
       setEmpresas(data || []);
 
-      // Si no hay empresa activa seleccionada, seleccionar la primera por defecto
       if (data && data.length > 0 && !activeEmpresa) {
         setActiveEmpresa(data[0]);
       }
@@ -34,11 +35,18 @@ const EmpresasDrawer = () => {
     }
   }, [isEmpresasDrawerOpen]);
 
+  const handleSelectEmpresa = async (emp) => {
+    setActiveEmpresa(emp);
+    if (refreshProfile) {
+      await refreshProfile(emp.clave);
+    }
+    setEmpresasDrawerOpen(false);
+  };
+
   if (!isEmpresasDrawerOpen) return null;
 
   return (
     <div className="fixed inset-0 z-50 overflow-hidden select-none">
-      {/* Overlay translúcido */}
       <div
         className="absolute inset-0 bg-slate-900/40 backdrop-blur-xs transition-opacity"
         onClick={() => setEmpresasDrawerOpen(false)}
@@ -46,8 +54,6 @@ const EmpresasDrawer = () => {
 
       <div className="fixed inset-y-0 right-0 max-w-full flex pl-10">
         <div className="w-screen max-w-md bg-white dark:bg-slate-900 border-l border-slate-200 dark:border-slate-800 shadow-2xl flex flex-col">
-          
-          {/* Header del Drawer */}
           <div className="p-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between bg-slate-50/50 dark:bg-slate-900">
             <div className="flex items-center gap-2.5">
               <div className="w-8 h-8 rounded-lg bg-rose-600 text-white flex items-center justify-center font-bold">
@@ -62,7 +68,7 @@ const EmpresasDrawer = () => {
                 </p>
               </div>
             </div>
-            
+
             <div className="flex items-center gap-1">
               <button
                 onClick={fetchMisEmpresas}
@@ -80,7 +86,6 @@ const EmpresasDrawer = () => {
             </div>
           </div>
 
-          {/* Lista de Empresas */}
           <div className="flex-1 overflow-y-auto p-4 space-y-3">
             {loading && (
               <div className="flex justify-center py-10 text-xs text-slate-500">
@@ -105,10 +110,7 @@ const EmpresasDrawer = () => {
               return (
                 <div
                   key={emp.clave}
-                  onClick={() => {
-                    setActiveEmpresa(emp);
-                    setEmpresasDrawerOpen(false);
-                  }}
+                  onClick={() => handleSelectEmpresa(emp)}
                   className={`
                     p-4 rounded-xl border transition-all cursor-pointer relative group
                     ${isSelected
@@ -138,7 +140,6 @@ const EmpresasDrawer = () => {
                     )}
                   </div>
 
-                  {/* Detalles Técnicos de la BD */}
                   <div className="mt-3 pt-3 border-t border-slate-100 dark:border-slate-700/60 grid grid-cols-2 gap-2 text-[11px] text-slate-500 dark:text-slate-400 font-mono">
                     <div className="flex items-center gap-1.5">
                       <Server size={12} className="text-rose-500" />
@@ -160,11 +161,9 @@ const EmpresasDrawer = () => {
             })}
           </div>
 
-          {/* Footer Informativo */}
           <div className="p-3 border-t border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900 text-[11px] text-slate-500 text-center font-medium">
-            Al seleccionar una empresa se actualiza la conexión de base de datos activa.
+            Al seleccionar una empresa se actualizan el entorno y los permisos activos.
           </div>
-
         </div>
       </div>
     </div>

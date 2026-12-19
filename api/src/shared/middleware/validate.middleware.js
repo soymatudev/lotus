@@ -1,19 +1,18 @@
 const validate = (schema) => (req, res, next) => {
     try {
-        schema.parse(req.body);
+        req.body = schema.parse(req.body);
         next();
     } catch (error) {
-        if (error.errors) {
-            // Error de validación de Zod
+        const issues = error.issues || error.errors;
+        if (Array.isArray(issues)) {
             return res.status(400).json({
                 message: 'La validación de los datos de entrada ha fallado.',
-                errors: error.errors.map(err => ({
-                    path: err.path.join('.'),
+                errors: issues.map((err) => ({
+                    path: Array.isArray(err.path) ? err.path.join('.') : '',
                     message: err.message,
                 })),
             });
         }
-        // Para otros tipos de errores, pásalos al manejador de errores global.
         next(error);
     }
 };

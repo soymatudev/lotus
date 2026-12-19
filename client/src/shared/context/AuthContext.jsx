@@ -1,30 +1,41 @@
-import { createContext, useState, useEffect } from 'react';
+import { createContext, useState, useEffect, useCallback } from 'react';
 import { AuthService } from '../../features/auth/services/authService';
 
-// 1. Crear el contexto
 // eslint-disable-next-line react-refresh/only-export-components
 export const AuthContext = createContext();
 
-// 2. Crear el proveedor del contexto
 export const AuthProvider = ({ children }) => {
   const [user, setUser] = useState(null);
-  const [loading, setLoading] = useState(true); // Para verificar la sesión al cargar
+  const [loading, setLoading] = useState(true);
 
-  // Función para verificar si hay una sesión activa al cargar la app
-  const checkAuth = async () => {
+  const refreshProfile = useCallback(async (cveEmpresa = null) => {
     try {
-      const { user } = await AuthService.getProfile(); 
-      setUser(user);
+      const userProfile = await AuthService.getProfile(cveEmpresa);
+      setUser(userProfile);
+      return userProfile;
     } catch {
-      console.log('No active session found.');
       setUser(null);
-    } finally {
-      setLoading(false);
+      return null;
     }
-  };
+  }, []);
 
   useEffect(() => {
-    checkAuth();
+    let active = true;
+    const init = async () => {
+      try {
+        const userProfile = await AuthService.getProfile();
+        if (active) setUser(userProfile);
+      } catch {
+        console.log('No active session found.');
+        if (active) setUser(null);
+      } finally {
+        if (active) setLoading(false);
+      }
+    };
+    init();
+    return () => {
+      active = false;
+    };
   }, []);
 
   const login = (userData) => {
@@ -46,6 +57,7 @@ export const AuthProvider = ({ children }) => {
     loading,
     login,
     logout,
+    refreshProfile,
   };
 
   return (
