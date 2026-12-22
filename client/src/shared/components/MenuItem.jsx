@@ -7,9 +7,18 @@ import ModulosPage from '../../features/modulos/pages/ModulosPage';
 import UsuariosPage from '../../features/usuarios/pages/UsuariosPage';
 import EmpresasPage from '../../features/empresas/pages/EmpresasPage';
 import MarcasPage from '../../features/marcas/pages/MarcasPage';
+import ProductosPage from '../../features/productos/pages/ProductosPage';
+import PreciosPromocionesPage from '../../features/precios/pages/PreciosPromocionesPage';
+import MovimientosPage from '../../features/inventarios/pages/MovimientosPage';
+import PosPage from '../../features/pos/pages/PosPage';
+import CajaTurnosPage from '../../features/caja/pages/CajaTurnosPage';
+import VentasReportesPage from '../../features/ventas/pages/VentasReportesPage';
+import ClientesPage from '../../features/clientes/pages/ClientesPage';
+import FacturacionPreviewPage from '../../features/ventas/pages/FacturacionPreviewPage';
+import TerminalesPage from '../../features/terminales/pages/TerminalesPage';
 import SensoresDashboard from '../../features/sensores/SensoresDashboard';
 
-const componentMap = {
+export const componentMap = {
   seguridad_usuarios: <UsuariosPage />,
   seguridad_modulos: <ModulosPage />,
   seguridad_empresas: <EmpresasPage />,
@@ -18,6 +27,15 @@ const componentMap = {
   inventarios_almacenes: <AlmacenesPage />,
   marcas: <MarcasPage />,
   inventarios_marcas: <MarcasPage />,
+  inventarios_productos: <ProductosPage />,
+  inventarios_movimientos: <MovimientosPage />,
+  inventarios_precios: <PreciosPromocionesPage />,
+  ventas_pos: <PosPage />,
+  ventas_caja: <CajaTurnosPage />,
+  ventas_reportes: <VentasReportesPage />,
+  ventas_clientes: <ClientesPage />,
+  ventas_facturacion: <FacturacionPreviewPage />,
+  configuracion_terminales: <TerminalesPage />,
   sensores: <SensoresDashboard />,
   monitoreo_sensores: <SensoresDashboard />,
 };
@@ -34,6 +52,10 @@ const NotImplemented = ({ label }) => (
   </div>
 );
 
+export const resolveModuleComponent = (targetId, label) => {
+  return componentMap[targetId] || <NotImplemented label={label} />;
+};
+
 const MenuItem = ({ item, depth = 0 }) => {
   const [isOpen, setIsOpen] = useState(depth === 0);
   const { openTab, activeTab } = useTabs();
@@ -46,12 +68,10 @@ const MenuItem = ({ item, depth = 0 }) => {
     if (hasChildren) {
       setIsOpen(!isOpen);
     } else {
-      const componentToRender = componentMap[targetId] || <NotImplemented label={item.label} />;
-
       openTab({
         id: targetId,
         label: item.label,
-        component: componentToRender,
+        component: resolveModuleComponent(targetId, item.label),
       });
     }
   };
@@ -87,7 +107,7 @@ const MenuItem = ({ item, depth = 0 }) => {
 
       {hasChildren && isOpen && (
         <div className="overflow-hidden transition-all duration-150 border-l border-slate-200 dark:border-slate-800 ml-3.5 my-0.5 space-y-0.5">
-          {item.children.map(child => (
+          {item.children.map((child) => (
             <MenuItem
               key={child.id}
               item={child}

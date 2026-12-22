@@ -1,48 +1,43 @@
 import React, { useEffect } from 'react';
 import { X } from 'lucide-react';
 
-const Modal = ({ isOpen, onClose, title, children }) => {
+const Modal = ({ isOpen, onClose, title, children, maxWidth = 'max-w-lg' }) => {
   useEffect(() => {
     const handleEsc = (event) => {
-      if (event.keyCode === 27) {
+      if (event.key === 'Escape' || event.keyCode === 27) {
         onClose();
       }
     };
-    window.addEventListener('keydown', handleEsc);
-
+    if (isOpen) {
+      window.addEventListener('keydown', handleEsc);
+    }
     return () => {
       window.removeEventListener('keydown', handleEsc);
     };
-  }, [onClose]);
+  }, [isOpen, onClose]);
 
-  if (!isOpen) {
-    return null;
-  }
+  if (!isOpen) return null;
 
   return (
-    <div 
-      className="fixed inset-0 bg-black/60 z-50 flex items-center justify-center p-4"
-      onClick={onClose} // Cierra el modal si se hace clic en el overlay
+    <div
+      className="fixed inset-0 bg-slate-900/50 backdrop-blur-[1px] z-50 flex items-center justify-center p-4 overflow-y-auto"
+      onClick={onClose}
     >
-      <div 
-        className="bg-gray-800 rounded-lg shadow-2xl w-full max-w-lg mx-auto text-gray-200 border border-gray-700"
-        onClick={e => e.stopPropagation()} // Evita que el clic dentro del modal lo cierre
+      <div
+        className={`bg-white dark:bg-slate-900 rounded-2xl shadow-2xl w-full ${maxWidth} mx-auto text-slate-800 dark:text-slate-100 border border-slate-200 dark:border-slate-800 my-auto`}
+        onClick={(e) => e.stopPropagation()}
       >
-        {/* Header del Modal */}
-        <div className="flex items-center justify-between p-4 border-b border-gray-700">
-          <h2 className="text-xl font-bold">{title}</h2>
-          <button 
+        <div className="flex items-center justify-between px-5 py-3.5 border-b border-slate-200 dark:border-slate-800">
+          <h2 className="text-base font-bold text-slate-900 dark:text-slate-100">{title}</h2>
+          <button
             onClick={onClose}
-            className="p-2 hover:bg-gray-700 rounded-full transition-colors"
+            type="button"
+            className="p-1.5 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg transition-colors"
           >
-            <X size={20} />
+            <X size={18} />
           </button>
         </div>
-
-        {/* Contenido del Modal */}
-        <div className="p-6">
-          {children}
-        </div>
+        <div className="p-5 max-h-[82vh] overflow-y-auto">{children}</div>
       </div>
     </div>
   );
