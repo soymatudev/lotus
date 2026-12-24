@@ -320,7 +320,49 @@ const PosPage = () => {
       ) : (
         <div className="flex-1 grid grid-cols-1 lg:grid-cols-12 gap-3 min-h-0">
           {/* Columna Izquierda: Escáner + Catálogo Rápido */}
-          <div className="lg:col-span-5 flex flex-col gap-3 min-h-0">
+          {/*<div className="lg:col-span-5 flex flex-col gap-3 min-h-0">
+
+
+            Grid de productos 
+            <div className="flex-1 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-3 overflow-y-auto">
+              <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-2">
+                Catálogo Rápido ({resultadosBusqueda.length})
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                {resultadosBusqueda.map((prod) => {
+                  const precioPublico = prod.precios?.[0]?.precio_publico || 0;
+                  const stock = prod.existencias?.[0]?.stock_actual ?? 0;
+                  return (
+                    <button
+                      key={prod.clave}
+                      type="button"
+                      onClick={() => handleClickProducto(prod)}
+                      className="text-left p-2.5 rounded-xl border border-slate-200 dark:border-slate-800 hover:border-rose-400 hover:bg-rose-50/40 dark:hover:bg-slate-800 transition-all"
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <span className="text-xs font-bold text-slate-800 dark:text-slate-100 line-clamp-2">
+                          {prod.nombre}
+                        </span>
+                        {prod.es_pesable && <Scale size={13} className="text-amber-500 shrink-0" title="Pesable kg" />}
+                      </div>
+                      <div className="text-[10px] text-slate-400 font-mono mt-0.5">{prod.codigo_interno}</div>
+                      <div className="mt-2 flex items-center justify-between">
+                        <span className="text-sm font-bold text-rose-600">${Number(precioPublico).toFixed(2)}</span>
+                        <span className={`text-[10px] font-semibold px-1.5 py-0.5 rounded ${Number(stock) > 0 ? 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300' : 'bg-rose-50 text-rose-600'}`}>
+                          Stock: {Number(stock)}
+                        </span>
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>*
+          </div>*/}
+
+          {/* Columna Derecha: Carrito Activo + Totales + Acciones */}
+          <div className="lg:col-span-12 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl flex flex-col min-h-0">
+            {/* Cabecera Cliente y Lista */}
+
             <form
               onSubmit={handleEscanearOAgregar}
               className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-3 space-y-2"
@@ -362,45 +404,6 @@ const PosPage = () => {
               </div>
             </form>
 
-            {/* Grid de productos */}
-            <div className="flex-1 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-3 overflow-y-auto">
-              <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-2">
-                Catálogo Rápido ({resultadosBusqueda.length})
-              </div>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                {resultadosBusqueda.map((prod) => {
-                  const precioPublico = prod.precios?.[0]?.precio_publico || 0;
-                  const stock = prod.existencias?.[0]?.stock_actual ?? 0;
-                  return (
-                    <button
-                      key={prod.clave}
-                      type="button"
-                      onClick={() => handleClickProducto(prod)}
-                      className="text-left p-2.5 rounded-xl border border-slate-200 dark:border-slate-800 hover:border-rose-400 hover:bg-rose-50/40 dark:hover:bg-slate-800 transition-all"
-                    >
-                      <div className="flex items-start justify-between gap-2">
-                        <span className="text-xs font-bold text-slate-800 dark:text-slate-100 line-clamp-2">
-                          {prod.nombre}
-                        </span>
-                        {prod.es_pesable && <Scale size={13} className="text-amber-500 shrink-0" title="Pesable kg" />}
-                      </div>
-                      <div className="text-[10px] text-slate-400 font-mono mt-0.5">{prod.codigo_interno}</div>
-                      <div className="mt-2 flex items-center justify-between">
-                        <span className="text-sm font-bold text-rose-600">${Number(precioPublico).toFixed(2)}</span>
-                        <span className={`text-[10px] font-semibold px-1.5 py-0.5 rounded ${Number(stock) > 0 ? 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300' : 'bg-rose-50 text-rose-600'}`}>
-                          Stock: {Number(stock)}
-                        </span>
-                      </div>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-          </div>
-
-          {/* Columna Derecha: Carrito Activo + Totales + Acciones */}
-          <div className="lg:col-span-7 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl flex flex-col min-h-0">
-            {/* Cabecera Cliente y Lista */}
             <div className="px-4 py-2.5 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center gap-3">
               <div className="flex items-center gap-1.5 flex-1 min-w-[200px]">
                 <User size={14} className="text-slate-400" />
