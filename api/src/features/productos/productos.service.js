@@ -29,16 +29,27 @@ const PRODUCT_INCLUDE = {
 
 exports.searchProductos = async (term = '', cveAlmacen = null) => {
     const clean = term.trim();
+    // Soporta búsqueda estilo "nombre % gramaje/presentación" o múltiples palabras
+    const tokens = clean
+        ? clean
+              .split('%')
+              .map((t) => t.trim())
+              .filter(Boolean)
+        : [];
+
     const where = {
         status: true,
-        ...(clean
+        ...(tokens.length > 0
             ? {
-                  OR: [
-                      { nombre: { contains: clean, mode: 'insensitive' } },
-                      { codigo_interno: { contains: clean, mode: 'insensitive' } },
-                      { presentacion: { contains: clean, mode: 'insensitive' } },
-                      { codigos_alternos: { some: { codigo_barras: { contains: clean, mode: 'insensitive' }, status: true } } },
-                  ],
+                  AND: tokens.map((token) => ({
+                      OR: [
+                          { nombre: { contains: token, mode: 'insensitive' } },
+                          { descripcion: { contains: token, mode: 'insensitive' } },
+                          { presentacion: { contains: token, mode: 'insensitive' } },
+                          { codigo_interno: { contains: token, mode: 'insensitive' } },
+                          { codigos_alternos: { some: { codigo_barras: { contains: token, mode: 'insensitive' }, status: true } } },
+                      ],
+                  })),
               }
             : {}),
     };

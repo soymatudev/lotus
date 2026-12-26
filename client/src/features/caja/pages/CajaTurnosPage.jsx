@@ -3,16 +3,29 @@ import { api } from '../../../shared/services/ApiClient';
 import { Alerts } from '../../../shared/services/Alerts';
 import Button from '../../../shared/components/Button';
 import Modal from '../../../shared/components/Modal';
-import { Receipt, Lock, Unlock, ArrowDownCircle, ArrowUpCircle, Calculator, RefreshCw, AlertTriangle } from 'lucide-react';
+import { Receipt, Lock, Unlock, ArrowDownCircle, ArrowUpCircle, Calculator, RefreshCw, AlertTriangle, Settings, CreditCard } from 'lucide-react';
 
 const CajaTurnosPage = () => {
   const [cajas, setCajas] = useState([]);
+  const [terminales, setTerminales] = useState([]);
+  const [almacenes, setAlmacenes] = useState([]);
   const [selectedCajaId, setSelectedCajaId] = useState('');
   const [turnoActivo, setTurnoActivo] = useState(null);
   const [corteX, setCorteX] = useState(null);
   const [denominaciones, setDenominaciones] = useState([]);
   const [historial, setHistorial] = useState([]);
   const [loading, setLoading] = useState(true);
+
+  const [isConfigCajaOpen, setConfigCajaOpen] = useState(false);
+  const [cajaForm, setCajaForm] = useState({
+    clave: null,
+    codigo: '',
+    nombre: '',
+    cve_almacen_venta: '',
+    cve_terminal_default: '',
+    limite_efectivo_aviso: '10000',
+    permite_credito: false,
+  });
 
   const [isAbrirOpen, setAbrirOpen] = useState(false);
   const [fondoInicial, setFondoInicial] = useState('1000');
@@ -27,13 +40,17 @@ const CajaTurnosPage = () => {
   const cargarTodo = useCallback(async () => {
     setLoading(true);
     try {
-      const [cajasRes, denRes, histRes] = await Promise.all([
+      const [cajasRes, denRes, histRes, termRes, almRes] = await Promise.all([
         api.get('/caja'),
         api.get('/caja/denominaciones'),
         api.get('/caja/turnos?page=1&pageSize=15'),
+        api.get('/terminales'),
+        api.get('/almacenes'),
       ]);
       const list = Array.isArray(cajasRes) ? cajasRes : [];
       setCajas(list);
+      setTerminales(Array.isArray(termRes) ? termRes : []);
+      setAlmacenes(Array.isArray(almRes) ? almRes : []);
       setDenominaciones(Array.isArray(denRes) ? denRes : []);
       setHistorial(histRes?.turnos || []);
 
@@ -59,6 +76,60 @@ const CajaTurnosPage = () => {
   useEffect(() => {
     cargarTodo();
   }, [cargarTodo]);
+
+  const cajaSeleccionada = cajas.find((c) => String(c.clave) === String(selectedCajaId));
+
+  const abrirConfigCaja = (nueva = false) => {
+    if (nueva || !cajaSeleccionada) {
+      setCajaForm({
+        clave: null,
+        codigo: `CAJA-0${cajas.length + 1}`,
+        nombre: `Caja Mostrador ${cajas.length + 1}`,
+        cve_almacen_venta: almacenes[0]?.clave || '',
+        cve_terminal_default: terminales.find((t) => t.activo)?.clave || '',
+        limite_efectivo_aviso: '10000',
+        permite_credito: false,
+      });
+    } else {
+      setCajaForm({
+        clave: cajaSeleccionada.clave,
+        codigo: cajaSeleccionada.codigo || '',
+        nombre: cajaSeleccionada.nombre || '',
+        cve_almacen_venta: cajaSeleccionada.cve_almacen_venta || '',
+        cve_terminal_default: cajaSeleccionada.cve_terminal_default || '',
+        limite_efectivo_aviso: String(cajaSeleccionada.limite_efectivo_aviso || 10000),
+        permite_credito: Boolean(cajaSeleccionada.permite_credito),
+      });
+    }
+    setConfigCajaOpen(true);
+  };
+
+  const handleGuardarCaja = async (e) => {
+    e.preventDefault();
+    const payload = {
+      cve_sucursal: cajaSeleccionada?.cve_sucursal || 101,
+      codigo: cajaForm.codigo,
+      nombre: cajaForm.nombre,
+      cve_almacen_venta: Number(cajaForm.cve_almacen_venta),
+      cve_terminal_default: cajaForm.cve_terminal_default ? Number(cajaForm.cve_terminal_default) : null,
+      limite_efectivo_aviso: Number(cajaForm.limite_efectivo_aviso) || 10000,
+      permite_credito: Boolean(cajaForm.permite_credito),
+    };
+    try {
+      if (cajaForm.clave) {
+        await api.put(`/caja/${cajaForm.clave}`, payload);
+        Alerts.showSuccess('Caja Actualizada', 'La terminal por defecto y configuración de caja fueron guardadas.');
+      } else {
+        const created = await api.post('/caja', payload);
+        setSelectedCajaId(String(created.clave));
+        Alerts.showSuccess('Caja Creada', 'Nueva caja registrada correctamente.');
+      }
+      setConfigCajaOpen(false);
+      cargarTodo();
+    } catch (err) {
+      Alerts.showError('Error al guardar caja', err.message);
+    }
+  };
 
   const handleAbrirTurno = async (e) => {
     e.preventDefault();
@@ -128,11 +199,19 @@ const CajaTurnosPage = () => {
           </div>
           <div>
             <h1 className="text-base font-bold text-slate-900 dark:text-slate-100">Turnos y Cortes de Caja (X / Z)</h1>
-            <p className="text-xs text-slate-500">Control de fondo inicial, retiros parciales, arqueo y cierres</p>
+            <p className="text-xs text-slate-500 flex flex-wrap items-center gap-2">
+              <span>Control de fondo inicial, retiros parciales, arqueo y cierres</span>
+              {cajaSeleccionada?.terminal_default && (
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 font-semibold text-[11px]">
+                  <CreditCard size={11} className="text-rose-500" />
+                  Terminal default: {cajaSeleccionada.terminal_default.nombre}
+                </span>
+              )}
+            </p>
           </div>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <select
             value={selectedCajaId}
             onChange={(e) => setSelectedCajaId(e.target.value)}
@@ -142,6 +221,12 @@ const CajaTurnosPage = () => {
               <option key={c.clave} value={c.clave}>{c.nombre}</option>
             ))}
           </select>
+          <Button variant="secondary" onClick={() => abrirConfigCaja(false)} disabled={!cajaSeleccionada}>
+            <Settings size={14} /> Configurar Caja / Terminal
+          </Button>
+          <Button variant="outline" onClick={() => abrirConfigCaja(true)}>
+            + Nueva Caja
+          </Button>
           <Button variant="outline" onClick={cargarTodo}>
             <RefreshCw size={14} className={loading ? 'animate-spin' : ''} />
           </Button>
@@ -400,6 +485,96 @@ const CajaTurnosPage = () => {
           <div className="flex justify-end gap-2">
             <Button variant="outline" onClick={() => setCerrarOpen(false)}>Cancelar</Button>
             <Button type="submit">Cerrar Turno Definitivo</Button>
+          </div>
+        </form>
+      </Modal>
+
+      {/* Modal Configurar Caja y Terminal por Defecto */}
+      <Modal
+        isOpen={isConfigCajaOpen}
+        onClose={() => setConfigCajaOpen(false)}
+        title={cajaForm.clave ? `Configurar ${cajaForm.nombre}` : 'Nueva Caja POS'}
+      >
+        <form onSubmit={handleGuardarCaja} className="space-y-3 text-xs">
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="block font-bold uppercase text-slate-500 mb-1">Código</label>
+              <input
+                type="text"
+                required
+                value={cajaForm.codigo}
+                onChange={(e) => setCajaForm((p) => ({ ...p, codigo: e.target.value }))}
+                className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800"
+              />
+            </div>
+            <div>
+              <label className="block font-bold uppercase text-slate-500 mb-1">Nombre</label>
+              <input
+                type="text"
+                required
+                value={cajaForm.nombre}
+                onChange={(e) => setCajaForm((p) => ({ ...p, nombre: e.target.value }))}
+                className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800"
+              />
+            </div>
+          </div>
+
+          <div>
+            <label className="block font-bold uppercase text-slate-500 mb-1">Terminal de Pago por Defecto</label>
+            <select
+              value={cajaForm.cve_terminal_default || ''}
+              onChange={(e) => setCajaForm((p) => ({ ...p, cve_terminal_default: e.target.value }))}
+              className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 font-semibold"
+            >
+              <option value="">Sin asignar (usar default global)</option>
+              {terminales
+                .filter((t) => t.activo)
+                .map((t) => (
+                  <option key={t.clave} value={t.clave}>
+                    {t.nombre} ({t.proveedor?.nombre} - {t.modo_integracion})
+                  </option>
+                ))}
+            </select>
+          </div>
+
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="block font-bold uppercase text-slate-500 mb-1">Almacén de Venta</label>
+              <select
+                required
+                value={cajaForm.cve_almacen_venta}
+                onChange={(e) => setCajaForm((p) => ({ ...p, cve_almacen_venta: e.target.value }))}
+                className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800"
+              >
+                {almacenes.map((a) => (
+                  <option key={a.clave} value={a.clave}>{a.nombre}</option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className="block font-bold uppercase text-slate-500 mb-1">Límite Aviso Efectivo ($)</label>
+              <input
+                type="number"
+                step="0.01"
+                value={cajaForm.limite_efectivo_aviso}
+                onChange={(e) => setCajaForm((p) => ({ ...p, limite_efectivo_aviso: e.target.value }))}
+                className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800"
+              />
+            </div>
+          </div>
+
+          <label className="flex items-center gap-2 cursor-pointer pt-1">
+            <input
+              type="checkbox"
+              checked={cajaForm.permite_credito}
+              onChange={(e) => setCajaForm((p) => ({ ...p, permite_credito: e.target.checked }))}
+            />
+            <span>Permitir ventas a crédito en esta caja</span>
+          </label>
+
+          <div className="flex justify-end gap-2 pt-2">
+            <Button variant="outline" onClick={() => setConfigCajaOpen(false)}>Cancelar</Button>
+            <Button type="submit">Guardar Configuración</Button>
           </div>
         </form>
       </Modal>

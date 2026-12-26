@@ -24,7 +24,7 @@ const METODOS = [
   { id: 'CREDITO_CLIENTE', label: 'Crédito Cliente', icon: UserCheck },
 ];
 
-const CobroModal = ({ isOpen, onClose, ticket, terminales = [], onCobroExitoso }) => {
+const CobroModal = ({ isOpen, onClose, ticket, caja = null, terminales = [], onCobroExitoso }) => {
   const totalTicket = Number(ticket?.total || 0);
   const [pagos, setPagos] = useState([]);
   const [metodo, setMetodo] = useState('EFECTIVO');
@@ -35,7 +35,7 @@ const CobroModal = ({ isOpen, onClose, ticket, terminales = [], onCobroExitoso }
 
   // Estado para Terminal de Pago
   const [terminalId, setTerminalId] = useState('');
-  const [msi, setMsi] = useState(0);
+  const msi = 0;
   const [trxActiva, setTrxActiva] = useState(null);
   const [manualAuth, setManualAuth] = useState('');
   const [manualLast4, setManualLast4] = useState('');
@@ -61,10 +61,14 @@ const CobroModal = ({ isOpen, onClose, ticket, terminales = [], onCobroExitoso }
       setManualAuth('');
       setManualLast4('');
       setError(null);
-      const defTerm = terminales.find((t) => t.es_default && t.activo) || terminales.find((t) => t.activo);
+      const cajaTermId = caja?.cve_terminal_default || ticket?.caja?.cve_terminal_default;
+      const defTerm =
+        (cajaTermId && terminales.find((t) => Number(t.clave) === Number(cajaTermId) && t.activo)) ||
+        terminales.find((t) => t.es_default && t.activo) ||
+        terminales.find((t) => t.activo);
       setTerminalId(defTerm ? String(defTerm.clave) : '');
     }
-  }, [isOpen, ticket, terminales]);
+  }, [isOpen, ticket, caja, terminales]);
 
   useEffect(() => {
     setMonto(restante > 0 ? restante.toFixed(2) : '0.00');
@@ -414,22 +418,7 @@ const CobroModal = ({ isOpen, onClose, ticket, terminales = [], onCobroExitoso }
                   </select>
                 </div>
 
-                {metodo === 'TARJETA_CREDITO' && terminalSeleccionada?.permite_msi && (
-                  <div>
-                    <label className="block text-[11px] font-bold uppercase text-slate-500 mb-1">Meses Sin Intereses</label>
-                    <select
-                      value={msi}
-                      onChange={(e) => setMsi(e.target.value)}
-                      className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-semibold"
-                    >
-                      <option value={0}>Contado (1 exhibición)</option>
-                      <option value={3}>3 MSI</option>
-                      <option value={6}>6 MSI</option>
-                      <option value={9}>9 MSI</option>
-                      <option value={12}>12 MSI</option>
-                    </select>
-                  </div>
-                )}
+                {/* Opciones de MSI ocultadas por configuración operativa */}
               </div>
 
               {/* Datos manuales para terminal externa o confirmación */}

@@ -13,10 +13,10 @@ import {
   Printer,
   CheckCircle2,
   Receipt,
-  Scale,
 } from 'lucide-react';
 import { PosService } from '../services/posService';
 import CobroModal from '../components/CobroModal';
+import BuscarProductoModal from '../components/BuscarProductoModal';
 import Modal from '../../../shared/components/Modal';
 import Button from '../../../shared/components/Button';
 import { useUI } from '../../../shared/context/UIContext';
@@ -38,11 +38,11 @@ const PosPage = () => {
 
   const [codigoInput, setCodigoInput] = useState('');
   const [cantidadInput, setCantidadInput] = useState('1');
-  const [resultadosBusqueda, setResultadosBusqueda] = useState([]);
   const [loading, setLoading] = useState(true);
   const [busyItem, setBusyItem] = useState(false);
 
   // Modales
+  const [isBuscarOpen, setBuscarOpen] = useState(false);
   const [isCobroOpen, setCobroOpen] = useState(false);
   const [isPausadosOpen, setPausadosOpen] = useState(false);
   const [isAbrirTurnoOpen, setAbrirTurnoOpen] = useState(false);
@@ -50,6 +50,28 @@ const PosPage = () => {
   const [ultimaVenta, setUltimaVenta] = useState(null);
 
   const cajaActual = cajas.find((c) => String(c.clave) === String(selectedCajaId));
+
+  const cargarTurnoYTickets = useCallback(async (cajaId) => {
+    const turno = await PosService.getTurnoActivo(cajaId);
+    setTurnoActivo(turno);
+
+    if (turno) {
+      const tkts = await PosService.getTickets({ cve_turno: turno.clave });
+      const abiertos = (tkts || []).filter((t) => t.estatus_ticket === 'ABIERTO');
+      const pausados = (tkts || []).filter((t) => ['PAUSADO', 'COTIZACION'].includes(t.estatus_ticket));
+      setTicketsEnEspera(pausados);
+
+      if (abiertos.length > 0) {
+        setTicketActivo(abiertos[0]);
+      } else {
+        const nuevo = await PosService.crearTicket({ cve_caja: cajaId });
+        setTicketActivo(nuevo);
+      }
+    } else {
+      setTicketActivo(null);
+      setTicketsEnEspera([]);
+    }
+  }, []);
 
   const cargarEstadoInicial = useCallback(async () => {
     setLoading(true);
@@ -76,46 +98,36 @@ const PosPage = () => {
     } finally {
       setLoading(false);
     }
-  }, []);
-
-  const cargarTurnoYTickets = async (cajaId) => {
-    const turno = await PosService.getTurnoActivo(cajaId);
-    setTurnoActivo(turno);
-
-    if (turno) {
-      const tkts = await PosService.getTickets({ cve_turno: turno.clave });
-      const abiertos = (tkts || []).filter((t) => t.estatus_ticket === 'ABIERTO');
-      const pausados = (tkts || []).filter((t) => ['PAUSADO', 'COTIZACION'].includes(t.estatus_ticket));
-      setTicketsEnEspera(pausados);
-
-      if (abiertos.length > 0) {
-        setTicketActivo(abiertos[0]);
-      } else {
-        const nuevo = await PosService.crearTicket({ cve_caja: cajaId });
-        setTicketActivo(nuevo);
-      }
-
-      const prods = await PosService.buscarProductos('', turno.caja?.cve_almacen_venta);
-      setResultadosBusqueda(Array.isArray(prods) ? prods.slice(0, 12) : []);
-    } else {
-      setTicketActivo(null);
-      setTicketsEnEspera([]);
-    }
-  };
+  }, [cargarTurnoYTickets]);
 
   useEffect(() => {
     cargarEstadoInicial();
   }, [cargarEstadoInicial]);
 
+  // Refrescar cajas y terminales al abrir CobroModal para tomar cambios recientes de terminal por defecto
+  const abrirModalCobro = async () => {
+    try {
+      const [cajasData, termData] = await Promise.all([
+        PosService.getCajas(),
+        PosService.getTerminales(),
+      ]);
+      if (Array.isArray(cajasData)) setCajas(cajasData);
+      if (Array.isArray(termData)) setTerminales(termData);
+    } catch {
+      // usar estado actual si falla refresh
+    }
+    setCobroOpen(true);
+  };
+
   // Atajos de teclado POS
   useEffect(() => {
     const onKeyDown = (e) => {
-      if (e.key === 'F2') {
+      if (e.key === 'F2' && turnoActivo) {
         e.preventDefault();
-        barcodeInputRef.current?.focus();
+        setBuscarOpen(true);
       } else if (e.key === 'F12' && ticketActivo?.partidas?.length > 0 && turnoActivo) {
         e.preventDefault();
-        setCobroOpen(true);
+        abrirModalCobro();
       } else if (e.key === 'F8') {
         e.preventDefault();
         setPausadosOpen(true);
@@ -124,17 +136,6 @@ const PosPage = () => {
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [ticketActivo, turnoActivo]);
-
-  const handleBuscarRapido = async (texto) => {
-    setCodigoInput(texto);
-    if (!turnoActivo) return;
-    try {
-      const prods = await PosService.buscarProductos(texto, turnoActivo.caja?.cve_almacen_venta);
-      setResultadosBusqueda(Array.isArray(prods) ? prods.slice(0, 12) : []);
-    } catch {
-      // ignorar
-    }
-  };
 
   const handleEscanearOAgregar = async (e) => {
     e?.preventDefault();
@@ -168,19 +169,23 @@ const PosPage = () => {
     }
   };
 
-  const handleClickProducto = async (prod) => {
+  const handleSeleccionarDesdeModalF2 = async ({ codigo = null, cve_producto = null, cantidad = 1 }) => {
     if (!ticketActivo) return;
     setBusyItem(true);
     try {
+      const mult = Number(cantidadInput) || 1;
+      const cantFinal = Number((Number(cantidad || 1) * mult).toFixed(4));
       const updated = await PosService.agregarItem(ticketActivo.clave, {
-        cve_producto: prod.clave,
-        cantidad: Number(cantidadInput) || 1,
+        ...(codigo ? { codigo } : { cve_producto }),
+        cantidad: cantFinal,
       });
       setTicketActivo(updated);
+      setBuscarOpen(false);
+      setCodigoInput('');
       setCantidadInput('1');
-      barcodeInputRef.current?.focus();
+      setTimeout(() => barcodeInputRef.current?.focus(), 40);
     } catch (err) {
-      Alerts.showError('Error', err.message);
+      Alerts.showError('Error al agregar', err.message);
     } finally {
       setBusyItem(false);
     }
@@ -318,258 +323,231 @@ const PosPage = () => {
           <Button onClick={() => setAbrirTurnoOpen(true)}>Abrir Turno Ahora</Button>
         </div>
       ) : (
-        <div className="flex-1 grid grid-cols-1 lg:grid-cols-12 gap-3 min-h-0">
-          {/* Columna Izquierda: Escáner + Catálogo Rápido */}
-          {/*<div className="lg:col-span-5 flex flex-col gap-3 min-h-0">
-
-
-            Grid de productos 
-            <div className="flex-1 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-3 overflow-y-auto">
-              <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-2">
-                Catálogo Rápido ({resultadosBusqueda.length})
+        <div className="flex-1 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl flex flex-col min-h-0">
+          {/* Barra de escaneo + botón F2 */}
+          <form
+            onSubmit={handleEscanearOAgregar}
+            className="border-b border-slate-200 dark:border-slate-800 p-3"
+          >
+            <div className="flex gap-2">
+              <div className="w-24">
+                <label className="block text-[10px] font-bold uppercase text-slate-400 mb-1">Cant.</label>
+                <input
+                  type="number"
+                  step="0.001"
+                  min="0.001"
+                  value={cantidadInput}
+                  onChange={(e) => setCantidadInput(e.target.value)}
+                  className="w-full px-2.5 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm font-bold text-center"
+                />
               </div>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                {resultadosBusqueda.map((prod) => {
-                  const precioPublico = prod.precios?.[0]?.precio_publico || 0;
-                  const stock = prod.existencias?.[0]?.stock_actual ?? 0;
-                  return (
-                    <button
-                      key={prod.clave}
-                      type="button"
-                      onClick={() => handleClickProducto(prod)}
-                      className="text-left p-2.5 rounded-xl border border-slate-200 dark:border-slate-800 hover:border-rose-400 hover:bg-rose-50/40 dark:hover:bg-slate-800 transition-all"
-                    >
-                      <div className="flex items-start justify-between gap-2">
-                        <span className="text-xs font-bold text-slate-800 dark:text-slate-100 line-clamp-2">
-                          {prod.nombre}
-                        </span>
-                        {prod.es_pesable && <Scale size={13} className="text-amber-500 shrink-0" title="Pesable kg" />}
-                      </div>
-                      <div className="text-[10px] text-slate-400 font-mono mt-0.5">{prod.codigo_interno}</div>
-                      <div className="mt-2 flex items-center justify-between">
-                        <span className="text-sm font-bold text-rose-600">${Number(precioPublico).toFixed(2)}</span>
-                        <span className={`text-[10px] font-semibold px-1.5 py-0.5 rounded ${Number(stock) > 0 ? 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300' : 'bg-rose-50 text-rose-600'}`}>
-                          Stock: {Number(stock)}
-                        </span>
-                      </div>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>*
-          </div>*/}
-
-          {/* Columna Derecha: Carrito Activo + Totales + Acciones */}
-          <div className="lg:col-span-12 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl flex flex-col min-h-0">
-            {/* Cabecera Cliente y Lista */}
-
-            <form
-              onSubmit={handleEscanearOAgregar}
-              className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-3 space-y-2"
-            >
-              <div className="flex gap-2">
-                <div className="w-20">
-                  <label className="block text-[10px] font-bold uppercase text-slate-400 mb-1">Cant.</label>
+              <div className="flex-1">
+                <label className="block text-[10px] font-bold uppercase text-slate-400 mb-1">
+                  Escanear Código de Barras (o cant*código)
+                </label>
+                <div className="relative">
+                  <Barcode size={16} className="absolute left-3 top-2.5 text-slate-400" />
                   <input
-                    type="number"
-                    step="0.001"
-                    min="0.001"
-                    value={cantidadInput}
-                    onChange={(e) => setCantidadInput(e.target.value)}
-                    className="w-full px-2.5 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm font-bold text-center"
+                    ref={barcodeInputRef}
+                    type="text"
+                    autoFocus
+                    value={codigoInput}
+                    onChange={(e) => setCodigoInput(e.target.value)}
+                    placeholder="Escanea código de barras o presiona F2 para buscar por nombre y gramaje..."
+                    className="w-full pl-9 pr-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm focus:ring-2 focus:ring-rose-500 focus:outline-none"
                   />
                 </div>
-                <div className="flex-1">
-                  <label className="block text-[10px] font-bold uppercase text-slate-400 mb-1">
-                    Escanear Código / Buscar Producto [F2]
-                  </label>
-                  <div className="relative">
-                    <Barcode size={16} className="absolute left-3 top-2.5 text-slate-400" />
-                    <input
-                      ref={barcodeInputRef}
-                      type="text"
-                      autoFocus
-                      value={codigoInput}
-                      onChange={(e) => handleBuscarRapido(e.target.value)}
-                      placeholder="Código, nombre o cant*código..."
-                      className="w-full pl-9 pr-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm focus:ring-2 focus:ring-rose-500 focus:outline-none"
-                    />
-                  </div>
-                </div>
-                <div className="self-end">
-                  <Button type="submit" disabled={busyItem || !codigoInput.trim()}>
-                    <Search size={15} />
-                  </Button>
-                </div>
               </div>
-            </form>
+              <div className="self-end flex gap-2">
+                <Button type="submit" disabled={busyItem || !codigoInput.trim()}>
+                  Agregar
+                </Button>
+                <Button type="button" variant="secondary" onClick={() => setBuscarOpen(true)}>
+                  <Search size={15} /> Buscar [F2]
+                </Button>
+              </div>
+            </div>
+          </form>
 
-            <div className="px-4 py-2.5 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center gap-3">
-              <div className="flex items-center gap-1.5 flex-1 min-w-[200px]">
-                <User size={14} className="text-slate-400" />
-                <select
-                  value={ticketActivo?.cve_cliente || ''}
-                  onChange={async (e) => {
-                    const updated = await PosService.actualizarCabecera(ticketActivo.clave, {
-                      cve_cliente: e.target.value ? Number(e.target.value) : null,
-                    });
-                    setTicketActivo(updated);
-                  }}
-                  className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-medium"
-                >
-                  <option value="">Público en General</option>
-                  {clientes.map((c) => (
-                    <option key={c.clave} value={c.clave}>
-                      {c.razon_social} ({c.rfc})
-                    </option>
-                  ))}
-                </select>
-              </div>
+          {/* Cabecera Cliente y Lista */}
+          <div className="px-4 py-2.5 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center gap-3">
+            <div className="flex items-center gap-1.5 flex-1 min-w-[200px]">
+              <User size={14} className="text-slate-400" />
               <select
-                value={ticketActivo?.cve_lista_precio || ''}
+                value={ticketActivo?.cve_cliente || ''}
                 onChange={async (e) => {
                   const updated = await PosService.actualizarCabecera(ticketActivo.clave, {
-                    cve_lista_precio: e.target.value ? Number(e.target.value) : null,
+                    cve_cliente: e.target.value ? Number(e.target.value) : null,
                   });
                   setTicketActivo(updated);
                 }}
-                className="px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-medium"
+                className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-medium"
               >
-                <option value="">Lista Automática (Escala)</option>
-                {listasPrecios.map((l) => (
-                  <option key={l.clave} value={l.clave}>
-                    {l.nombre}
+                <option value="">Público en General</option>
+                {clientes.map((c) => (
+                  <option key={c.clave} value={c.clave}>
+                    {c.razon_social} ({c.rfc})
                   </option>
                 ))}
               </select>
             </div>
+            <select
+              value={ticketActivo?.cve_lista_precio || ''}
+              onChange={async (e) => {
+                const updated = await PosService.actualizarCabecera(ticketActivo.clave, {
+                  cve_lista_precio: e.target.value ? Number(e.target.value) : null,
+                });
+                setTicketActivo(updated);
+              }}
+              className="px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-medium"
+            >
+              <option value="">Lista Automática (Escala)</option>
+              {listasPrecios.map((l) => (
+                <option key={l.clave} value={l.clave}>
+                  {l.nombre}
+                </option>
+              ))}
+            </select>
+          </div>
 
-            {/* Tabla de partidas */}
-            <div className="flex-1 overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800">
-              {(!ticketActivo?.partidas || ticketActivo.partidas.length === 0) ? (
-                <div className="h-full flex flex-col items-center justify-center text-slate-400 p-8">
-                  <Barcode size={36} className="mb-2 opacity-40" />
-                  <p className="text-xs">Escanea un código de barras o selecciona un producto del catálogo.</p>
-                </div>
-              ) : (
-                ticketActivo.partidas.map((item) => (
-                  <div key={item.clave} className="px-4 py-2.5 flex items-center justify-between gap-3 hover:bg-slate-50/70 dark:hover:bg-slate-800/40">
-                    <div className="min-w-0 flex-1">
-                      <div className="font-semibold text-xs text-slate-900 dark:text-slate-100 truncate">
-                        {item.producto?.nombre}
-                      </div>
-                      <div className="flex flex-wrap items-center gap-2 text-[11px] text-slate-500 mt-0.5">
-                        <span>${Number(item.precio_unitario).toFixed(2)} c/u</span>
-                        <span className="px-1.5 py-0.2 rounded bg-slate-100 dark:bg-slate-800 text-[10px] font-semibold">
-                          {item.presentacion}
-                        </span>
-                        {item.lista_precio && (
-                          <span className="px-1.5 py-0.2 rounded bg-indigo-50 dark:bg-indigo-950/50 text-indigo-600 dark:text-indigo-300 text-[10px] font-semibold">
-                            {item.lista_precio.nombre}
-                          </span>
-                        )}
-                        {Number(item.descuento_linea) > 0 && (
-                          <span className="text-emerald-600 font-semibold">-${Number(item.descuento_linea).toFixed(2)}</span>
-                        )}
-                      </div>
+          {/* Tabla de partidas */}
+          <div className="flex-1 overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800">
+            {(!ticketActivo?.partidas || ticketActivo.partidas.length === 0) ? (
+              <div className="h-full flex flex-col items-center justify-center text-slate-400 p-8">
+                <Barcode size={36} className="mb-2 opacity-40" />
+                <p className="text-xs">Escanea un código de barras o presiona <strong>F2</strong> para buscar artículos.</p>
+              </div>
+            ) : (
+              ticketActivo.partidas.map((item) => (
+                <div key={item.clave} className="px-4 py-2.5 flex items-center justify-between gap-3 hover:bg-slate-50/70 dark:hover:bg-slate-800/40">
+                  <div className="min-w-0 flex-1">
+                    <div className="font-semibold text-xs text-slate-900 dark:text-slate-100 truncate">
+                      {item.producto?.nombre}
                     </div>
-
-                    <div className="flex items-center gap-1.5">
-                      <button
-                        type="button"
-                        onClick={() => handleCambiarCantidad(item, Number(item.cantidad) - 1)}
-                        className="p-1 rounded border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800"
-                      >
-                        <Minus size={12} />
-                      </button>
-                      <span className="w-12 text-center text-xs font-bold">
-                        {Number(item.cantidad).toFixed(item.producto?.es_pesable ? 3 : 0)}
+                    <div className="flex flex-wrap items-center gap-2 text-[11px] text-slate-500 mt-0.5">
+                      <span>${Number(item.precio_unitario).toFixed(2)} c/u</span>
+                      <span className="px-1.5 py-0.2 rounded bg-slate-100 dark:bg-slate-800 text-[10px] font-semibold">
+                        {item.presentacion}
                       </span>
-                      <button
-                        type="button"
-                        onClick={() => handleCambiarCantidad(item, Number(item.cantidad) + 1)}
-                        className="p-1 rounded border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800"
-                      >
-                        <Plus size={12} />
-                      </button>
+                      {item.lista_precio && (
+                        <span className="px-1.5 py-0.2 rounded bg-indigo-50 dark:bg-indigo-950/50 text-indigo-600 dark:text-indigo-300 text-[10px] font-semibold">
+                          {item.lista_precio.nombre}
+                        </span>
+                      )}
+                      {Number(item.descuento_linea) > 0 && (
+                        <span className="text-emerald-600 font-semibold">-${Number(item.descuento_linea).toFixed(2)}</span>
+                      )}
                     </div>
+                  </div>
 
-                    <div className="w-20 text-right font-bold text-sm text-slate-900 dark:text-slate-100">
-                      ${Number(item.total).toFixed(2)}
-                    </div>
-
+                  <div className="flex items-center gap-1.5">
                     <button
                       type="button"
-                      onClick={() => handleCambiarCantidad(item, 0)}
-                      className="p-1.5 text-slate-400 hover:text-rose-600"
+                      onClick={() => handleCambiarCantidad(item, Number(item.cantidad) - 1)}
+                      className="p-1 rounded border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800"
                     >
-                      <Trash2 size={14} />
+                      <Minus size={12} />
+                    </button>
+                    <span className="w-12 text-center text-xs font-bold">
+                      {Number(item.cantidad).toFixed(item.producto?.es_pesable ? 3 : 0)}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => handleCambiarCantidad(item, Number(item.cantidad) + 1)}
+                      className="p-1 rounded border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800"
+                    >
+                      <Plus size={12} />
                     </button>
                   </div>
-                ))
-              )}
+
+                  <div className="w-20 text-right font-bold text-sm text-slate-900 dark:text-slate-100">
+                    ${Number(item.total).toFixed(2)}
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => handleCambiarCantidad(item, 0)}
+                    className="p-1.5 text-slate-400 hover:text-rose-600"
+                  >
+                    <Trash2 size={14} />
+                  </button>
+                </div>
+              ))
+            )}
+          </div>
+
+          {/* Footer Totales y Cobro */}
+          <div className="p-4 border-t border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900 space-y-3">
+            <div className="grid grid-cols-4 gap-2 text-xs">
+              <div>
+                <span className="text-slate-500">Subtotal:</span>{' '}
+                <strong className="text-slate-800 dark:text-slate-200">${Number(ticketActivo?.subtotal || 0).toFixed(2)}</strong>
+              </div>
+              <div>
+                <span className="text-slate-500">Desc:</span>{' '}
+                <strong className="text-emerald-600">-${Number(ticketActivo?.descuento || 0).toFixed(2)}</strong>
+              </div>
+              <div>
+                <span className="text-slate-500">IVA:</span>{' '}
+                <strong className="text-slate-800 dark:text-slate-200">${Number(ticketActivo?.impuesto_iva || 0).toFixed(2)}</strong>
+              </div>
+              <div>
+                <span className="text-slate-500">IEPS:</span>{' '}
+                <strong className="text-slate-800 dark:text-slate-200">${Number(ticketActivo?.impuesto_ieps || 0).toFixed(2)}</strong>
+              </div>
             </div>
 
-            {/* Footer Totales y Cobro */}
-            <div className="p-4 border-t border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900 space-y-3">
-              <div className="grid grid-cols-4 gap-2 text-xs">
-                <div>
-                  <span className="text-slate-500">Subtotal:</span>{' '}
-                  <strong className="text-slate-800 dark:text-slate-200">${Number(ticketActivo?.subtotal || 0).toFixed(2)}</strong>
-                </div>
-                <div>
-                  <span className="text-slate-500">Desc:</span>{' '}
-                  <strong className="text-emerald-600">-${Number(ticketActivo?.descuento || 0).toFixed(2)}</strong>
-                </div>
-                <div>
-                  <span className="text-slate-500">IVA:</span>{' '}
-                  <strong className="text-slate-800 dark:text-slate-200">${Number(ticketActivo?.impuesto_iva || 0).toFixed(2)}</strong>
-                </div>
-                <div>
-                  <span className="text-slate-500">IEPS:</span>{' '}
-                  <strong className="text-slate-800 dark:text-slate-200">${Number(ticketActivo?.impuesto_ieps || 0).toFixed(2)}</strong>
-                </div>
-              </div>
-
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <div className="flex gap-2">
-                  <Button
-                    variant="outline"
-                    onClick={() => handlePausarTicket('PAUSADO')}
-                    disabled={!ticketActivo?.partidas?.length}
-                  >
-                    <PauseCircle size={15} /> Pausar
-                  </Button>
-                  <Button
-                    variant="secondary"
-                    onClick={() => handlePausarTicket('COTIZACION')}
-                    disabled={!ticketActivo?.partidas?.length}
-                  >
-                    Cotización
-                  </Button>
-                </div>
-
-                <button
-                  type="button"
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex gap-2">
+                <Button
+                  variant="outline"
+                  onClick={() => handlePausarTicket('PAUSADO')}
                   disabled={!ticketActivo?.partidas?.length}
-                  onClick={() => setCobroOpen(true)}
-                  className="px-6 py-3 rounded-xl bg-rose-600 hover:bg-rose-700 disabled:opacity-40 text-white font-bold text-base flex items-center gap-3 shadow-sm transition-all"
                 >
-                  <CreditCard size={18} />
-                  <span>COBRAR ${Number(ticketActivo?.total || 0).toFixed(2)}</span>
-                  <span className="text-[11px] bg-rose-700 px-2 py-0.5 rounded">[F12]</span>
-                </button>
+                  <PauseCircle size={15} /> Pausar
+                </Button>
+                <Button
+                  variant="secondary"
+                  onClick={() => handlePausarTicket('COTIZACION')}
+                  disabled={!ticketActivo?.partidas?.length}
+                >
+                  Cotización
+                </Button>
               </div>
+
+              <button
+                type="button"
+                disabled={!ticketActivo?.partidas?.length}
+                onClick={abrirModalCobro}
+                className="px-6 py-3 rounded-xl bg-rose-600 hover:bg-rose-700 disabled:opacity-40 text-white font-bold text-base flex items-center gap-3 shadow-sm transition-all"
+              >
+                <CreditCard size={18} />
+                <span>COBRAR ${Number(ticketActivo?.total || 0).toFixed(2)}</span>
+                <span className="text-[11px] bg-rose-700 px-2 py-0.5 rounded">[F12]</span>
+              </button>
             </div>
           </div>
         </div>
       )}
+
+      {/* Modal Búsqueda F2 */}
+      <BuscarProductoModal
+        isOpen={isBuscarOpen}
+        onClose={() => {
+          setBuscarOpen(false);
+          setTimeout(() => barcodeInputRef.current?.focus(), 40);
+        }}
+        cveAlmacen={turnoActivo?.caja?.cve_almacen_venta}
+        initialQuery={codigoInput}
+        onSelectProducto={handleSeleccionarDesdeModalF2}
+      />
 
       {/* Modal Cobro Mixto + Terminales */}
       <CobroModal
         isOpen={isCobroOpen}
         onClose={() => setCobroOpen(false)}
         ticket={ticketActivo}
+        caja={cajaActual}
         terminales={terminales}
         onCobroExitoso={handleCobroExitoso}
       />
