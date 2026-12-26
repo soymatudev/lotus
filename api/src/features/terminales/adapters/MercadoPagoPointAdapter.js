@@ -81,7 +81,7 @@ class MercadoPagoPointAdapter extends BaseTerminalAdapter {
         const amountCents = Math.round(Number(monto) * 100);
         const payload = {
             amount: amountCents,
-            description: folioReferencia ? `Venta Lotus ${folioReferencia}` : `Cobro POS ${uuidOperacion.slice(0, 8)}`,
+            //description: 'Point Smart',
             additional_info: {
                 external_reference: uuidOperacion,
                 print_on_terminal: true,
